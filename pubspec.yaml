@@ -1,0 +1,53 @@
+name: frontend
+description: "SecureLearn LMS web client."
+publish_to: 'none'
+version: 1.0.0+1
+
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  dio: ^5.11.1
+  file_picker: ^13.4.1
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.2.1
+  flutter_web_plugins:
+    sdk: flutter
+  freezed_annotation: ^3.1.0
+  go_router: ^17.5.0
+  intl: ^0.20.3
+  json_annotation: ^4.11.0
+  path: ^1.9.1
+  riverpod_annotation: ^4.0.2
+  web: ^1.1.1
+
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.15.1
+  riverpod_generator: ^4.0.3
+  freezed: ^3.2.5
+  json_serializable: ^6.13.0
+  mocktail: ^1.0.5
+  http_mock_adapter: ^0.6.1
+
+flutter:
+  uses-material-design: true
+  # FD9: the family name must be exactly "Roboto", or CanvasKit downloads it
+  # from fonts.gstatic.com (blocked by the CSP).
+  fonts:
+    - family: Roboto
+      fonts:
+        - asset: assets/fonts/Roboto-Regular.ttf
+        - asset: assets/fonts/Roboto-Italic.ttf
+          style: italic
+        - asset: assets/fonts/Roboto-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Roboto-Bold.ttf
+          weight: 700
