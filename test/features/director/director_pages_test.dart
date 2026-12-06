@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:frontend/core/auth/role.dart';
+import 'package:frontend/core/auth/session_state.dart';
+import 'package:frontend/core/ui/app_theme.dart';
+import 'package:frontend/features/auth/presentation/viewmodels/login_view_model.dart';
+import 'package:frontend/features/director/director_providers.dart';
+import 'package:frontend/features/director/director_routes.dart';
+import 'package:go_router/go_router.dart';
 import 'package:frontend/core/error/failure.dart';
 import 'package:frontend/core/utils/date_format.dart';
 import 'package:frontend/features/auth/domain/entities/app_user.dart';
@@ -8,6 +15,8 @@ import 'package:frontend/features/courses/presentation/widgets/date_time_field.d
 import 'package:frontend/features/director/domain/entities/staff.dart';
 import 'package:frontend/features/grades/domain/entities/submission_grade.dart';
 
+import '../../core/network/support.dart';
+import '../../core/ui/support.dart';
 import '../../support/harness.dart';
 import '../staff/staff_support.dart' hide directorUser;
 import '../student_support.dart';
@@ -99,6 +108,51 @@ void main() {
       expect(a.location, '/director/courses/new');
     });
 
+    testWidgets(
+      'Passing grade shows the value and the dialog saves a new one',
+      (tester) async {
+        final d = FakeDirectorRepository();
+        final a = _app(director: d);
+        await a.pump(tester, '/director/offerings');
+        expect(find.text('50%'), findsOneWidget);
+        await tapVisible(
+          tester,
+          find.widgetWithText(TextButton, 'Passing grade'),
+        );
+        expect(find.text('Edit passing grade'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextFormField>(field('Passing grade (%)'))
+              .controller
+              ?.text,
+          '50',
+        );
+        await tester.enterText(field('Passing grade (%)'), '65');
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await tester.pumpAndSettle();
+        expect(d.passingGrades.single, ('o1', 65.0));
+        expect(find.text('Passing grade saved.'), findsOneWidget);
+        expect(find.text('Edit passing grade'), findsNothing);
+      },
+    );
+
+    testWidgets('the dialog refuses a grade above 100 and sends nothing', (
+      tester,
+    ) async {
+      final d = FakeDirectorRepository();
+      final a = _app(director: d);
+      await a.pump(tester, '/director/offerings');
+      await tapVisible(
+        tester,
+        find.widgetWithText(TextButton, 'Passing grade'),
+      );
+      await tester.enterText(field('Passing grade (%)'), '101');
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(d.passingGrades, isEmpty);
+      expect(find.text('Must be between 0 and 100'), findsOneWidget);
+    });
+
     testWidgets('an empty list says how to start', (tester) async {
       final a = _app(offerings: FakeOfferingRepository());
       await a.pump(tester, '/director/offerings');
@@ -176,15 +230,16 @@ void main() {
       expect(a.location, '/offerings/o1/assignments/a1/submissions');
     });
 
-    testWidgets('the tabs are Assignments and Staff, never Materials or '
-        'Announcements', (tester) async {
+    testWidgets('the tabs are Assignments, Staff and Gradebook, never '
+        'Materials or Announcements', (tester) async {
       final a = _app(director: director());
       await a.pump(tester, '/director/offerings/o1/assignments');
       expect(find.widgetWithText(Tab, 'Assignments'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Staff'), findsOneWidget);
+      expect(find.widgetWithText(Tab, 'Gradebook'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Materials'), findsNothing);
       expect(find.widgetWithText(Tab, 'Announcements'), findsNothing);
-      expect(find.byType(Tab), findsNWidgets(2));
+      expect(find.byType(Tab), findsNWidgets(3));
       // No upload and no create assignment.
       expect(find.text('Upload material'), findsNothing);
       expect(find.text('New assignment'), findsNothing);
@@ -200,7 +255,7 @@ void main() {
       final materials = FakeMaterialRepository([material('m1')]);
       final assignments = FakeAssignmentRepository([assignment('a1')]);
       final a = _app(materials: materials, assignments: assignments);
-      await a.pump(tester, '/offerings/o1/materials');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.byType(Tab), findsNothing);
       expect(find.widgetWithText(Tab, 'Materials'), findsNothing);
       expect(find.text('Upload material'), findsNothing);
@@ -210,7 +265,7 @@ void main() {
         findsOneWidget,
       );
       expect(materials.offeringIds, isEmpty);
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('New assignment'), findsNothing);
       expect(find.text('Essay'), findsNothing);
       expect(assignments.pages, isEmpty);
@@ -237,8 +292,8 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([material('m1')]),
       );
-      await a.pump(tester, '/offerings/o1/materials');
-      expect(find.byType(Tab), findsNWidgets(3));
+      await a.pump(tester, '/offerings/o1/weeks/general');
+      expect(find.byType(Tab), findsNWidgets(2));
       expect(find.widgetWithText(Tab, 'Staff'), findsNothing);
       expect(find.text('Lecture 1'), findsOneWidget);
     });
@@ -548,7 +603,8 @@ void main() {
       );
       await a.pump(tester, _submissionsUrl);
       expect(find.text('Publish all drafts'), findsOneWidget);
-      expect(find.text('Publish'), findsOneWidget);
+      // No per-row Publish for anyone.
+      expect(find.text('Publish'), findsNothing);
       expect(find.text('Edit grade'), findsOneWidget); // the draft row
       expect(
         find.widgetWithText(TextButton, 'Grade'),
@@ -581,53 +637,148 @@ void main() {
       expect(find.text('Edit published grade'), findsNothing);
     });
 
-    testWidgets('a TA keeps the three tabs and the upload button', (
-      tester,
-    ) async {
+    testWidgets('a TA keeps Weeks and Announcements, gets Gradebook and keeps '
+        'the upload button', (tester) async {
       final a = StudentApp(
         user: taOf('o1'),
         offerings: staffOfferings(roles: const ['TA']),
         materials: FakeMaterialRepository([material('m1')]),
       );
-      await a.pump(tester, '/offerings/o1/materials');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.byType(Tab), findsNWidgets(3));
+      expect(find.widgetWithText(Tab, 'Gradebook'), findsOneWidget);
       expect(find.text('Upload material'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Staff'), findsNothing);
     });
   });
 
   group('CreateCoursePage', () {
-    Future<void> choose(WidgetTester tester, String label, String item) async {
-      await tester.ensureVisible(find.text(label).first);
-      await tester.tap(find.text(label).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(item).last);
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('the programme list follows the chosen department', (
-      tester,
-    ) async {
+    testWidgets('the department is the director\'s own, read-only, and the '
+        'programmes are its programmes', (tester) async {
       final a = _app();
       await a.pump(tester, '/director/courses/new');
-      await choose(tester, 'Department', 'CS · Computer Science');
+      // Read-only text, not a dropdown.
+      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('department')),
+          matching: find.text('Computer Science'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'You have no department, so you cannot create a course. '
+          'Ask a System Admin to set your department.',
+        ),
+        findsNothing,
+      );
       await tester.ensureVisible(find.text('Programme (optional)'));
       await tester.tap(find.text('Programme (optional)'));
       await tester.pumpAndSettle();
       expect(find.text('BSC · BSc Computing'), findsOneWidget);
       expect(find.text('MSC · MSc Security'), findsOneWidget);
+      // Another department's programmes are never offered.
       expect(find.text('PURE · Pure Maths'), findsNothing);
-      await tester.tap(find.text('MSC · MSc Security'));
+    });
+
+    testWidgets('after a real login the director\'s session has the '
+        'department and Create is enabled', (tester) async {
+      setWindow(tester, 1200, 900);
+      final director = directorOf('o1');
+      final h = Harness(
+        initial: const SessionSignedOut(),
+        overrides: [
+          directorRepositoryProvider.overrideWithValue(
+            FakeDirectorRepository(),
+          ),
+        ],
+        handler: (r) => r.path == '/api/auth/login'
+            ? Reply(200, loginJson(director, 'tok'))
+            : const Reply(500),
+      );
+      addTearDown(h.dispose);
+      final router = GoRouter(
+        initialLocation: '/director/courses/new',
+        routes: directorRoutes,
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: h.container,
+          child: MaterialApp.router(
+            theme: buildTheme(Brightness.light),
+            routerConfig: router,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
-      // Another department: the programme choice is cleared and the list is
-      // the other department's.
-      await choose(tester, 'CS · Computer Science', 'MA · Mathematics');
-      expect(find.text('MSC · MSc Security'), findsNothing);
-      await tester.ensureVisible(find.text('Programme (optional)'));
-      await tester.tap(find.text('Programme (optional)'));
+      // Signed out: no department, so Create is off.
+      final create = find.widgetWithText(FilledButton, 'Create');
+      expect(tester.widget<FilledButton>(create).onPressed, isNull);
+
+      final sub = h.container.listen(loginViewModelProvider, (_, _) {});
+      addTearDown(sub.close);
+      await tester.runAsync(
+        () => h.container
+            .read(loginViewModelProvider.notifier)
+            .submit(email: 'cd@example.com', password: 'pw'),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('PURE · Pure Maths'), findsOneWidget);
-      expect(find.text('BSC · BSc Computing'), findsNothing);
+
+      final user = (h.state as SessionSignedIn).user;
+      expect(user.departmentId, 'd1');
+      expect(user.departmentName, 'Computer Science');
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('department')),
+          matching: find.text('Computer Science'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('You have no department'), findsNothing);
+      expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+    });
+
+    testWidgets('a director with no department sees a message and cannot '
+        'submit', (tester) async {
+      final d = FakeDirectorRepository();
+      final a = _app(
+        director: d,
+        user: directorOf('o1', withDepartment: false),
+      );
+      await a.pump(tester, '/director/courses/new');
+      expect(
+        find.text(
+          'You have no department, so you cannot create a course. '
+          'Ask a System Admin to set your department.',
+        ),
+        findsOneWidget,
+      );
+      await tester.enterText(field('Course code'), 'cs101');
+      await tester.enterText(field('Title'), 'Intro');
+      await tester.enterText(field('Credits'), '15');
+      final create = find.widgetWithText(FilledButton, 'Create');
+      await tester.ensureVisible(create);
+      expect(tester.widget<FilledButton>(create).onPressed, isNull);
+      expect(d.courses, isEmpty);
+    });
+
+    testWidgets('a 422 no_department answer shows the same message', (
+      tester,
+    ) async {
+      final d = FakeDirectorRepository()
+        ..createCourseFailure = const ValidationFailure(
+          {},
+          code: 'course_director.no_department',
+        );
+      final a = _app(director: d);
+      await a.pump(tester, '/director/courses/new');
+      await tester.enterText(field('Course code'), 'cs101');
+      await tester.enterText(field('Title'), 'Intro');
+      await tester.enterText(field('Credits'), '15');
+      await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
+      expect(find.textContaining('You have no department'), findsOneWidget);
     });
 
     testWidgets('the code is upper case as the user types and limited', (
@@ -658,7 +809,6 @@ void main() {
       await tester.enterText(field('Title'), '  Intro to Security ');
       await tester.enterText(field('Credits'), '15');
       await tester.enterText(field('Description (optional)'), 'About it');
-      await choose(tester, 'Department', 'CS · Computer Science');
       await tester.ensureVisible(find.text('Programme (optional)'));
       await tester.tap(find.text('Programme (optional)'));
       await tester.pumpAndSettle();
@@ -670,7 +820,6 @@ void main() {
       expect(input.title, 'Intro to Security');
       expect(input.credits, 15);
       expect(input.description, 'About it');
-      expect(input.departmentId, 'd1');
       expect(input.programmeId, 'p1');
       expect(a.location, '/director/courses/c-new/offerings/new');
       expect(
@@ -688,7 +837,6 @@ void main() {
       expect(d.courses, isEmpty);
       expect(find.text('2-20 uppercase letters or digits'), findsWidgets);
       expect(find.text('Title is required'), findsOneWidget);
-      expect(find.text('Choose a department'), findsOneWidget);
       expect(find.text('Between 1 and 120'), findsWidgets);
     });
 
@@ -704,7 +852,6 @@ void main() {
       await tester.enterText(field('Course code'), 'cs101');
       await tester.enterText(field('Title'), 'Intro');
       await tester.enterText(field('Credits'), '15');
-      await choose(tester, 'Department', 'CS · Computer Science');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(find.text('This course code is already used.'), findsOneWidget);
       expect(a.location, '/director/courses/new');
@@ -727,7 +874,6 @@ void main() {
       await tester.enterText(field('Course code'), 'cs101');
       await tester.enterText(field('Title'), 'Intro');
       await tester.enterText(field('Credits'), '15');
-      await choose(tester, 'Department', 'CS · Computer Science');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(
         find.text('You do not have permission to do this.'),
@@ -764,44 +910,67 @@ void main() {
   group('CreateOfferingPage', () {
     const url = '/director/courses/c9/offerings/new';
 
-    Future<void> pickDay(WidgetTester tester, String label, String day) async {
-      await tester.ensureVisible(find.text(label));
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(day));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-    }
-
-    Future<void> chooseTerm(WidgetTester tester, String term) async {
-      await tester.ensureVisible(find.text('Term').first);
-      await tester.tap(find.text('Term').first);
+    Future<void> chooseSemester(WidgetTester tester, String term) async {
+      await tester.ensureVisible(find.text('Semester').first);
+      await tester.tap(find.text('Semester').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text(term).last);
       await tester.pumpAndSettle();
     }
 
-    testWidgets('valid data creates the offering and goes back to the '
-        'directed offerings', (tester) async {
+    Finder calculated(String text) => find.descendant(
+      of: find.byKey(const ValueKey('calculated-dates')),
+      matching: find.text(text),
+    );
+
+    testWidgets('valid data creates the offering (no dates sent) and goes '
+        'back to the directed offerings', (tester) async {
       final d = FakeDirectorRepository();
       final a = _app(director: d);
       await a.pump(tester, url);
       await tester.enterText(field('Academic year'), '2026/27');
-      await chooseTerm(tester, 'Term 2');
-      await pickDay(tester, 'Start date', '10');
-      await pickDay(tester, 'End date', '20');
+      await chooseSemester(tester, 'Semester 2');
+      await tester.enterText(field('Passing grade (%)'), '60');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       final (courseId, input) = d.offerings.single;
       expect(courseId, 'c9');
       expect(input.academicYear, '2026/27');
-      expect(input.term, 'Term 2');
-      final now = DateTime.now();
-      expect(input.startDate, DateTime.utc(now.year, now.month, 10));
-      expect(input.endDate, DateTime.utc(now.year, now.month, 20));
+      expect(input.semester.apiName, 'Semester 2');
+      expect(input.passingGrade, 60);
       expect(a.location, '/director/offerings');
       expect(find.text('Offering created.'), findsOneWidget);
       expect(find.text('Directed offerings'), findsWidgets);
+    });
+
+    testWidgets('the dates are calculated and read-only', (tester) async {
+      final a = _app();
+      await a.pump(tester, url);
+      expect(
+        calculated('Enter a valid year and choose a semester'),
+        findsOneWidget,
+      );
+      await tester.enterText(field('Academic year'), '2026/27');
+      await chooseSemester(tester, 'Semester 1');
+      expect(calculated('15 Sep 2026 to 15 Dec 2026'), findsOneWidget);
+      await chooseSemester(tester, 'Semester 2');
+      expect(calculated('15 Jan 2027 to 15 Apr 2027'), findsOneWidget);
+      await tester.enterText(field('Academic year'), '2027/28');
+      await tester.pump();
+      expect(calculated('15 Jan 2028 to 15 Apr 2028'), findsOneWidget);
+      // No date picker: the dates are not editable.
+      expect(find.byIcon(Icons.event), findsNothing);
+    });
+
+    testWidgets('the passing grade starts at 50', (tester) async {
+      final a = _app();
+      await a.pump(tester, url);
+      expect(
+        tester
+            .widget<TextFormField>(field('Passing grade (%)'))
+            .controller
+            ?.text,
+        '50',
+      );
     });
 
     testWidgets('empty fields show errors and send nothing', (tester) async {
@@ -811,8 +980,7 @@ void main() {
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(d.offerings, isEmpty);
       expect(find.text('Format YYYY/YY, for example 2025/26'), findsOneWidget);
-      expect(find.text('Choose a term'), findsOneWidget);
-      expect(find.text('Choose a date'), findsNWidgets(2));
+      expect(find.text('Choose a semester'), findsOneWidget);
     });
 
     testWidgets('a wrong year is refused', (tester) async {
@@ -826,20 +994,16 @@ void main() {
       );
     });
 
-    testWidgets('an end date before the start date is refused', (tester) async {
+    testWidgets('a passing grade above 100 is refused', (tester) async {
       final d = FakeDirectorRepository();
       final a = _app(director: d);
       await a.pump(tester, url);
       await tester.enterText(field('Academic year'), '2026/27');
-      await chooseTerm(tester, 'Term 1');
-      await pickDay(tester, 'Start date', '20');
-      await pickDay(tester, 'End date', '10');
+      await chooseSemester(tester, 'Semester 1');
+      await tester.enterText(field('Passing grade (%)'), '120');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(d.offerings, isEmpty);
-      expect(
-        find.text('The end date must not be before the start date.'),
-        findsOneWidget,
-      );
+      expect(find.text('Must be between 0 and 100'), findsOneWidget);
     });
 
     testWidgets('409 gives a clear message and stays on the form', (
@@ -852,9 +1016,7 @@ void main() {
       final a = _app(director: d);
       await a.pump(tester, url);
       await tester.enterText(field('Academic year'), '2026/27');
-      await chooseTerm(tester, 'Term 1');
-      await pickDay(tester, 'Start date', '10');
-      await pickDay(tester, 'End date', '20');
+      await chooseSemester(tester, 'Semester 1');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(
         find.text('An offering for this course, year and term already exists.'),
@@ -873,9 +1035,7 @@ void main() {
       final a = _app(director: d);
       await a.pump(tester, url);
       await tester.enterText(field('Academic year'), '2026/27');
-      await chooseTerm(tester, 'Term 1');
-      await pickDay(tester, 'Start date', '10');
-      await pickDay(tester, 'End date', '20');
+      await chooseSemester(tester, 'Semester 1');
       await tapVisible(tester, find.widgetWithText(FilledButton, 'Create'));
       expect(
         find.text('This course was not found, or it is not yours.'),

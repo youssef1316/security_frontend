@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/error/failure.dart';
 import 'package:frontend/core/network/api_paths.dart';
+import 'package:frontend/core/ui/app_theme.dart';
 import 'package:frontend/core/ui/widgets/status_chip.dart';
 import 'package:frontend/features/admin/admin_routes.dart';
 import 'package:frontend/features/security/domain/entities/report_queries.dart';
@@ -389,7 +390,7 @@ void main() {
         dialogSelectable.any(
           (s) =>
               (s.data ?? '').contains('\n  "fullName"') &&
-              s.style?.fontFamily == 'monospace',
+              s.style?.fontFamily == monoFontFamily,
         ),
         isTrue,
       );

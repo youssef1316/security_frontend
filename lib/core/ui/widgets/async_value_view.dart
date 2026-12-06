@@ -3,12 +3,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../error/failure.dart';
 import '../../error/failure_messages.dart';
+import '../motion.dart';
 import 'error_text.dart';
 
 /// Shown for any error that is not a [Failure]. Never `error.toString()`.
 const String genericErrorMessage = 'Something went wrong.';
 
 /// Loading, error (with an optional retry) or data for an [AsyncValue].
+///
+/// Data fades in when it first arrives ([FadeIn], incoming only: the spinner
+/// is gone at once, never kept alive during the fade).
 class AsyncValueView<T> extends StatelessWidget {
   const AsyncValueView({
     super.key,
@@ -25,7 +29,7 @@ class AsyncValueView<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     // Show the old data while a refresh runs; show an error otherwise.
     if (value.hasValue && !value.hasError) {
-      return data(value.requireValue);
+      return FadeIn(child: data(value.requireValue));
     }
     if (value.hasError) {
       final error = value.error;
@@ -53,8 +57,11 @@ class AsyncValueView<T> extends StatelessWidget {
     }
     return const Center(
       child: Padding(
-        padding: EdgeInsets.all(16),
-        child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+        padding: EdgeInsets.all(32),
+        child: SizedBox.square(
+          dimension: 28,
+          child: CircularProgressIndicator(semanticsLabel: 'Loading'),
+        ),
       ),
     );
   }

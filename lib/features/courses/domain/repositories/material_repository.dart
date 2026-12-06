@@ -14,16 +14,27 @@ abstract interface class MaterialRepository {
     int? pageSize,
   });
 
-  /// `POST /api/offerings/{offeringId}/materials` (multipart). The optional
-  /// text fields `title` and `visibleFrom` (sent as UTC ISO 8601) are written
-  /// first, then exactly one file part, then nothing.
+  /// `POST /api/offerings/{offeringId}/materials` (multipart). The text
+  /// fields `title` and `visibleFrom` (optional, UTC ISO 8601), `hidden` and
+  /// `week` (optional, 1 to 12) are written first, then exactly one file
+  /// part, then nothing.
   Future<Result<CourseMaterial>> upload(
     String offeringId, {
     String? title,
     DateTime? visibleFrom,
+    bool hidden = false,
+    int? week,
     required String filename,
     required Uint8List bytes,
     UploadProgress? onProgress,
+  });
+
+  /// `PATCH /api/offerings/{offeringId}/materials/{materialId}/visibility`
+  /// with `{hidden}` (TA and Lecturer only).
+  Future<Result<void>> setVisibility(
+    String offeringId,
+    String materialId, {
+    required bool hidden,
   });
 
   /// `DELETE /api/offerings/{offeringId}/materials/{materialId}` (soft delete).

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/ui/app_theme.dart';
 import 'package:frontend/core/ui/widgets/widgets.dart';
 import 'package:frontend/core/utils/date_format.dart';
 
@@ -129,6 +130,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Expires: ${formatDateTime(expires)}'), findsOneWidget);
+    });
+
+    testWidgets('the secret is set in the bundled monospace font', (
+      tester,
+    ) async {
+      await show(tester);
+      final secret = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(secret.style?.fontFamily, monoFontFamily);
+      expect(secret.style?.fontSize, 18);
+      expect(secret.style?.fontFamilyFallback, isNull);
     });
 
     testWidgets('no expiry line without expiresAt', (tester) async {

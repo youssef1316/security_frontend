@@ -31,6 +31,8 @@ class AppUser {
     this.globalRoles = const {},
     this.offeringRoles = const [],
     this.mustChangePassword = false,
+    this.departmentId,
+    this.departmentName,
   });
 
   final String id;
@@ -39,6 +41,12 @@ class AppUser {
   final Set<Role> globalRoles;
   final List<OfferingRole> offeringRoles;
   final bool mustChangePassword;
+
+  /// The user's own department (`GET /api/me`), or null when there is none.
+  /// The Course Director's new courses belong to it. The name is server text:
+  /// only ever shown with `Text`.
+  final String? departmentId;
+  final String? departmentName;
 
   /// Whether the user holds [role] globally.
   bool has(Role role) => globalRoles.contains(role);
@@ -65,6 +73,8 @@ class AppUser {
       other.email == email &&
       other.fullName == fullName &&
       other.mustChangePassword == mustChangePassword &&
+      other.departmentId == departmentId &&
+      other.departmentName == departmentName &&
       setEquals(other.globalRoles, globalRoles) &&
       listEquals(other.offeringRoles, offeringRoles);
 
@@ -74,6 +84,8 @@ class AppUser {
     email,
     fullName,
     mustChangePassword,
+    departmentId,
+    departmentName,
     Object.hashAllUnordered(globalRoles),
     Object.hashAll(offeringRoles),
   );

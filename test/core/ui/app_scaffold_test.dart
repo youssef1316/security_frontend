@@ -117,9 +117,7 @@ void main() {
     expect(navigated?.location, '/announcements');
   });
 
-  testWidgets('wide: the menu button hides and shows the rail', (
-    tester,
-  ) async {
+  testWidgets('wide: the menu button hides and shows the rail', (tester) async {
     setWindow(tester, 1280, 900);
     var visible = true;
     await tester.pumpWidget(
@@ -157,9 +155,7 @@ void main() {
     expect(find.byType(NavigationRail), findsOneWidget);
   });
 
-  testWidgets('compact: no toggle button even with a callback', (
-    tester,
-  ) async {
+  testWidgets('compact: no toggle button even with a callback', (tester) async {
     setWindow(tester, 360, 800);
     await tester.pumpWidget(
       testApp(

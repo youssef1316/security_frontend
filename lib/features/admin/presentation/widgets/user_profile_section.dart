@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/ui/widgets/error_text.dart';
 import '../../admin_strings.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/admin_rules.dart';
 import '../../domain/entities/admin_user.dart';
 import '../viewmodels/user_profile_view_model.dart';
@@ -14,9 +15,14 @@ import 'department_dropdown.dart';
 /// Only the changed fields are sent. The page gives this widget a key made of
 /// the saved values, so a saved profile resets the form.
 class UserProfileSection extends ConsumerStatefulWidget {
-  const UserProfileSection({super.key, required this.user});
+  const UserProfileSection({
+    super.key,
+    required this.user,
+    this.scope = AccountsScope.admin,
+  });
 
   final AdminUser user;
+  final AccountsScope scope;
 
   @override
   ConsumerState<UserProfileSection> createState() => _UserProfileSectionState();
@@ -39,7 +45,10 @@ class _UserProfileSectionState extends ConsumerState<UserProfileSection> {
   }
 
   Future<void> _save() async {
-    final provider = userProfileViewModelProvider(widget.user.id);
+    final provider = userProfileViewModelProvider(
+      widget.user.id,
+      scope: widget.scope,
+    );
     final messenger = ScaffoldMessenger.maybeOf(context);
     final saved = await ref
         .read(provider.notifier)
@@ -57,7 +66,10 @@ class _UserProfileSectionState extends ConsumerState<UserProfileSection> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = userProfileViewModelProvider(widget.user.id);
+    final provider = userProfileViewModelProvider(
+      widget.user.id,
+      scope: widget.scope,
+    );
     final state = ref.watch(provider);
     final notifier = ref.read(provider.notifier);
     final busy = state.submitting;
@@ -90,17 +102,18 @@ class _UserProfileSectionState extends ConsumerState<UserProfileSection> {
           ),
         ),
         const SizedBox(height: 8),
-        DepartmentDropdown(
-          value: _departmentId,
-          enabled: !busy,
-          // A department that is set can only be replaced.
-          allowNone: widget.user.departmentId == null,
-          errorText: state.departmentError,
-          onChanged: (id) {
-            notifier.clearFieldError('department');
-            setState(() => _departmentId = id);
-          },
-        ),
+        if (widget.scope.hasDepartmentList)
+          DepartmentDropdown(
+            value: _departmentId,
+            enabled: !busy,
+            // A department that is set can only be replaced.
+            allowNone: widget.user.departmentId == null,
+            errorText: state.departmentError,
+            onChanged: (id) {
+              notifier.clearFieldError('department');
+              setState(() => _departmentId = id);
+            },
+          ),
         if (state.errorMessage != null) ...[
           const SizedBox(height: 12),
           ErrorText(state.errorMessage!),

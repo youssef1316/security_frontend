@@ -46,6 +46,15 @@ class DirectorRemoteDataSource {
     );
   }
 
+  /// `PATCH /api/director/offerings/{offeringId}/passing-grade`. The body of
+  /// the answer is not read.
+  Future<void> setPassingGrade(String offeringId, double passingGrade) async {
+    await _dio.patch<Object?>(
+      ApiPaths.directorOfferingPassingGrade(offeringId),
+      data: PassingGradeRequestDto(passingGrade).toJson(),
+    );
+  }
+
   Future<Paged<DirectorAssignmentDto>> assignments(
     String offeringId, {
     int? page,

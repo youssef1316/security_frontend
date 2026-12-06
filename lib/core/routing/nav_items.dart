@@ -116,6 +116,11 @@ List<AppNavItem> navItemsFor(AppUser user, Role? active) {
         icon: Icons.how_to_reg_outlined,
         location: Routes.enrolments,
       ),
+      AppNavItem(
+        label: 'Student accounts',
+        icon: Icons.group_add_outlined,
+        location: Routes.studentAccounts,
+      ),
     ],
     Role.systemAdmin => const [
       AppNavItem(

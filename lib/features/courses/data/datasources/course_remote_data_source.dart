@@ -10,13 +10,15 @@ import '../paged_mapping.dart';
 
 /// Builds the multipart body of a material upload. dio writes all `fields`
 /// before the `files`, so the order is: `title` (when given), `visibleFrom`
-/// (when given, UTC ISO 8601), then the one file part named `file`, and
-/// nothing after it. The server answers `400 upload.single_file_only` for any
+/// (when given, UTC ISO 8601), `hidden` (`true` or `false`), `week` (1 to 12,
+/// when given), then the one file part named `file`, and nothing after it. The server answers `400 upload.single_file_only` for any
 /// other order. An empty title is left out (the server then uses the file
 /// name).
 FormData buildMaterialUploadForm({
   String? title,
   DateTime? visibleFrom,
+  bool hidden = false,
+  int? week,
   required String filename,
   required Uint8List bytes,
 }) {
@@ -27,6 +29,8 @@ FormData buildMaterialUploadForm({
         MapEntry('title', cleanTitle),
       if (visibleFrom != null)
         MapEntry('visibleFrom', visibleFrom.toUtc().toIso8601String()),
+      MapEntry('hidden', hidden ? 'true' : 'false'),
+      if (week != null) MapEntry('week', '$week'),
     ])
     ..files.add(
       MapEntry('file', MultipartFile.fromBytes(bytes, filename: filename)),
@@ -93,6 +97,8 @@ class CourseRemoteDataSource {
     String offeringId, {
     String? title,
     DateTime? visibleFrom,
+    bool hidden = false,
+    int? week,
     required String filename,
     required Uint8List bytes,
     void Function(int sent, int total)? onSendProgress,
@@ -102,12 +108,27 @@ class CourseRemoteDataSource {
       data: buildMaterialUploadForm(
         title: title,
         visibleFrom: visibleFrom,
+        hidden: hidden,
+        week: week,
         filename: filename,
         bytes: bytes,
       ),
       onSendProgress: onSendProgress,
     );
     return MaterialDto.fromJson(asJsonObject(response.data));
+  }
+
+  /// `PATCH .../materials/{materialId}/visibility` with `{hidden}`. The body of
+  /// the answer is not read.
+  Future<void> setMaterialVisibility(
+    String offeringId,
+    String materialId, {
+    required bool hidden,
+  }) async {
+    await _dio.patch<Object?>(
+      ApiPaths.materialVisibility(offeringId, materialId),
+      data: {'hidden': hidden},
+    );
   }
 
   Future<void> deleteMaterial(String offeringId, String materialId) async {

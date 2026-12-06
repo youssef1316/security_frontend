@@ -1,74 +1,51 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/network/paged.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/widgets/async_value_view.dart';
+import '../../../../core/ui/widgets/list_table.dart';
 import '../../../../core/ui/widgets/paged_table.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
 import '../../../../core/utils/date_format.dart';
+import '../../../../core/utils/week_groups.dart';
+import '../../../courses/courses_strings.dart';
 import '../../../courses/presentation/widgets/offering_shell.dart';
 import '../../assignments_providers.dart';
 import '../../assignments_strings.dart';
 import '../../domain/entities/assignment.dart';
 import '../viewmodels/assignments_view_model.dart';
-import '../widgets/assignment_form_dialog.dart';
 
-/// `/offerings/:offeringId/assignments`: the assignments by due date. Staff
-/// (TA, Lecturer) also get "New assignment"; Edit is on the detail page.
-class AssignmentsPage extends StatelessWidget {
-  const AssignmentsPage({super.key, required this.offeringId});
+/// The assignments (submission points) of one week ([week] 1 to 12, or null
+/// for "General"), in due-date order, each with a Graded or Ungraded badge.
+/// Opening a row goes to the assignment page (submit, attempts, grades).
+class WeekAssignmentsList extends ConsumerWidget {
+  const WeekAssignmentsList({
+    super.key,
+    required this.offering,
+    required this.week,
+  });
 
-  final String offeringId;
-
-  @override
-  Widget build(BuildContext context) {
-    return OfferingShell(
-      offeringId: offeringId,
-      tab: OfferingTab.assignments,
-      actionsBuilder: (offering) => [
-        if (offering.isStaff)
-          Builder(
-            builder: (context) => FilledButton.icon(
-              onPressed: () => unawaited(
-                showAssignmentFormDialog(
-                  context,
-                  offeringId: offering.offeringId,
-                ),
-              ),
-              icon: const Icon(Icons.add),
-              label: const Text(AssignmentsStrings.newAssignment),
-            ),
-          ),
-      ],
-      builder: (context, offering) =>
-          _AssignmentsList(offeringId: offering.offeringId),
-    );
-  }
-}
-
-class _AssignmentsList extends ConsumerWidget {
-  const _AssignmentsList({required this.offeringId});
-
-  final String offeringId;
+  final OfferingContext offering;
+  final int? week;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final offeringId = offering.offeringId;
     final assignments = ref.watch(assignmentsViewModelProvider(offeringId));
     final now = ref.watch(clockProvider)();
     void open(Assignment a) => context.go(Routes.assignment(offeringId, a.id));
-    return AsyncValueView<Paged<Assignment>>(
+    return AsyncValueView<List<Assignment>>(
       value: assignments,
       onRetry: () => ref.invalidate(assignmentsViewModelProvider(offeringId)),
-      data: (page) => PagedTable<Assignment>(
-        emptyText: AssignmentsStrings.noAssignments,
-        page: page,
-        onPageChanged: (p) => ref
-            .read(assignmentsViewModelProvider(offeringId).notifier)
-            .goToPage(p),
+      data: (all) => ListTable<Assignment>(
+        emptyText: CoursesStrings.noWeekAssignments,
+        items: itemsInWeek(
+          all,
+          (a) => a.weekNumber,
+          week,
+          weekCount: offering.summary.weekCount,
+        ),
         onRowTap: open,
         columns: [
           PagedColumn(
@@ -76,6 +53,13 @@ class _AssignmentsList extends ConsumerWidget {
             (a) => ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 320),
               child: Text(a.title),
+            ),
+          ),
+          PagedColumn(
+            AssignmentsStrings.gradingColumn,
+            (a) => StatusChip(
+              gradingLabel(a.isGraded, a.weightPercent),
+              tone: a.isGraded ? StatusTone.info : StatusTone.neutral,
             ),
           ),
           PagedColumn('Due', (a) => Text(formatDateTime(a.dueAt))),

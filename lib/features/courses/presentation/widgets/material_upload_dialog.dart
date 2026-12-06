@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/ui/widgets/error_text.dart';
 import '../../../../core/ui/widgets/file_pick_field.dart';
+import '../../../../core/utils/week_groups.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../submissions/domain/entities/upload_file.dart';
 import '../../courses_strings.dart';
@@ -14,22 +15,32 @@ import '../../domain/material_rules.dart';
 import '../viewmodels/upload_material_view_model.dart';
 import 'date_time_field.dart';
 
-/// Opens the "Upload material" dialog (staff only).
+/// Opens the "Upload material" dialog (staff only). [initialWeek] preselects
+/// the week (the week page the dialog was opened from).
 Future<void> showMaterialUploadDialog(
   BuildContext context, {
   required String offeringId,
+  int? initialWeek,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => MaterialUploadDialog(offeringId: offeringId),
+  builder: (context) =>
+      MaterialUploadDialog(offeringId: offeringId, initialWeek: initialWeek),
 );
 
 /// Title (optional), "Visible from" (optional), the file, a progress bar. The
 /// Upload button is disabled while the upload runs. The dialog closes when the
 /// server answers `201`.
 class MaterialUploadDialog extends ConsumerStatefulWidget {
-  const MaterialUploadDialog({super.key, required this.offeringId});
+  const MaterialUploadDialog({
+    super.key,
+    required this.offeringId,
+    this.initialWeek,
+  });
 
   final String offeringId;
+
+  /// The week selected when the dialog opens (null = General).
+  final int? initialWeek;
 
   @override
   ConsumerState<MaterialUploadDialog> createState() =>
@@ -41,6 +52,8 @@ class _MaterialUploadDialogState extends ConsumerState<MaterialUploadDialog> {
   final _title = TextEditingController();
   DateTime? _visibleFrom;
   UploadFile? _file;
+  bool _hidden = false;
+  late int? _week = widget.initialWeek;
 
   UploadMaterialViewModelProvider get _provider =>
       uploadMaterialViewModelProvider(widget.offeringId);
@@ -67,7 +80,13 @@ class _MaterialUploadDialogState extends ConsumerState<MaterialUploadDialog> {
     unawaited(
       ref
           .read(_provider.notifier)
-          .upload(title: _title.text, visibleFrom: _visibleFrom, file: _file),
+          .upload(
+            title: _title.text,
+            visibleFrom: _visibleFrom,
+            file: _file,
+            hidden: _hidden,
+            week: _week,
+          ),
     );
   }
 
@@ -133,7 +152,40 @@ class _MaterialUploadDialogState extends ConsumerState<MaterialUploadDialog> {
                             .clearFieldError('visibleFrom');
                       },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<int?>(
+                      key: const ValueKey('material-week'),
+                      initialValue: _week,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: CoursesStrings.weekLabel,
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          child: Text(CoursesStrings.noWeek),
+                        ),
+                        for (var w = 1; w <= defaultWeekCount; w++)
+                          DropdownMenuItem<int?>(
+                            value: w,
+                            child: Text(weekLabel(w)),
+                          ),
+                      ],
+                      onChanged: state.uploading
+                          ? null
+                          : (w) => setState(() => _week = w),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      key: const ValueKey('material-hidden'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(CoursesStrings.hideFromStudents),
+                      subtitle: const Text(CoursesStrings.hideFromStudentsHelp),
+                      value: _hidden,
+                      onChanged: state.uploading
+                          ? null
+                          : (v) => setState(() => _hidden = v),
+                    ),
+                    const SizedBox(height: 8),
                     FilePickField(
                       enabled: !state.uploading,
                       onChanged: _onFile,

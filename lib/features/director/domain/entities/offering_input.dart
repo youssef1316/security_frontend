@@ -1,18 +1,19 @@
+import '../semester.dart';
+
 /// What the Course Director types in "Create offering". The course is in the
-/// path and the director is the signed-in user.
+/// path and the director is the signed-in user. The dates are not sent: the
+/// server calculates them from the year and the semester.
 final class OfferingInput {
   const OfferingInput({
     required this.academicYear,
-    required this.term,
-    required this.startDate,
-    required this.endDate,
+    required this.semester,
+    this.passingGrade,
   });
 
   /// `YYYY/YY`.
   final String academicYear;
-  final String term;
+  final Semester semester;
 
-  /// Calendar dates (UTC midnight, no time zone shift).
-  final DateTime startDate;
-  final DateTime endDate;
+  /// 0 to 100. Null leaves the choice to the server (it uses 50).
+  final double? passingGrade;
 }

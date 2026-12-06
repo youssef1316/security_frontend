@@ -21,6 +21,7 @@ import '../../../grades/grades_strings.dart';
 import '../../../grades/presentation/viewmodels/grade_publish_view_model.dart';
 import '../../../grades/presentation/widgets/director_grade_edit_dialog.dart';
 import '../../../grades/presentation/widgets/grade_editor_dialog.dart';
+import '../../domain/entities/draft_count.dart';
 import '../../domain/entities/staff_submission.dart';
 import '../../submissions_strings.dart';
 import '../viewmodels/assignment_submissions_view_model.dart';
@@ -31,12 +32,12 @@ import '../viewmodels/assignment_submissions_view_model.dart';
 /// - everyone who can open the page: Download;
 /// - TA and Lecturer: the grade editor, only when the submission has no grade
 ///   or a draft. A published grade is read-only for them (a note says so);
-/// - Lecturer only: Publish on a draft row;
 /// - Course Director of the offering: Download on every row, and "Edit grade"
 ///   only on a PUBLISHED row (with `If-Match`). A draft or ungraded row has no
 ///   action and a note. Never a draft editor, never Publish.
 ///
-/// A TA never gets a Publish button: it is not in the tree.
+/// There is no per-row Publish for anyone: grades are only published with
+/// "Publish all drafts" (a Lecturer, see [LecturerPublishBar]).
 class StaffSubmissionsTable extends ConsumerWidget {
   const StaffSubmissionsTable({
     super.key,
@@ -60,7 +61,6 @@ class StaffSubmissionsTable extends ConsumerWidget {
     );
     final submissions = ref.watch(provider);
     final canGrade = offering.isStaff;
-    final canPublish = offering.isLecturer;
     final director = offering.isDirector;
     return AsyncValueView<Paged<StaffSubmission>>(
       value: submissions,
@@ -148,12 +148,6 @@ class StaffSubmissionsTable extends ConsumerWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
-            if (canPublish && grade != null && grade.isDraft)
-              _PublishButton(
-                offeringId: offeringId,
-                assignmentId: assignmentId,
-                submissionId: s.id,
-              ),
             // Course Director: published rows only.
             if (director && grade != null && grade.isPublished)
               TextButton.icon(
@@ -202,44 +196,21 @@ class _GradeChip extends StatelessWidget {
   }
 }
 
-/// The per-row Publish button. Only built for a Lecturer on a draft row.
-class _PublishButton extends ConsumerWidget {
-  const _PublishButton({
-    required this.offeringId,
-    required this.assignmentId,
-    required this.submissionId,
-  });
-
-  final String offeringId;
-  final String assignmentId;
-  final String submissionId;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = gradePublishViewModelProvider(offeringId, assignmentId);
-    final busy = ref.watch(provider.select((s) => s.busy));
-    return FilledButton.tonalIcon(
-      onPressed: busy
-          ? null
-          : () async {
-              final confirmed = await showConfirmDialog(
-                context,
-                title: GradesStrings.publishTitle,
-                message: GradesStrings.publishMessage,
-                confirmLabel: GradesStrings.publish,
-              );
-              if (!confirmed || !context.mounted) return;
-              await ref.read(provider.notifier).publishOne(submissionId);
-            },
-      icon: const Icon(Icons.publish),
-      label: const Text(GradesStrings.publish),
-    );
+/// Why "Publish all drafts" is off, or null when it is on. Ungraded
+/// submissions come first: they are what the server refuses on.
+String? publishAllDisabledReason(DraftCount count) {
+  if (count.hasUngraded) {
+    return GradesStrings.ungradedReason(count.ungraded, atLeast: count.atLeast);
   }
+  if (count.count == 0) return GradesStrings.noDrafts;
+  return null;
 }
 
 /// "Publish all drafts" for a Lecturer, and the listener that shows the
 /// result of every publish (a SnackBar and a screen reader announcement). The
-/// page builds this only for a Lecturer.
+/// page builds this only for a Lecturer. The button is disabled, with the
+/// reason written next to it, while any submission has no grade or there is
+/// nothing to publish.
 class LecturerPublishBar extends ConsumerWidget {
   const LecturerPublishBar({
     super.key,
@@ -270,9 +241,14 @@ class LecturerPublishBar extends ConsumerWidget {
         ),
       );
     });
-    final drafts = count.value?.count;
-    // Disabled while the count is unknown, 0, or a publish runs.
-    final enabled = !busy && !count.isLoading && drafts != null && drafts > 0;
+    final counted = count.value;
+    // Disabled while the count is unknown, a publish runs, something is
+    // ungraded, or there is nothing to publish.
+    final enabled =
+        !busy && !count.isLoading && counted != null && counted.canPublishAll;
+    final reason = busy || count.isLoading || counted == null
+        ? null
+        : publishAllDisabledReason(counted);
     return Align(
       alignment: Alignment.centerLeft,
       child: Wrap(
@@ -287,6 +263,15 @@ class LecturerPublishBar extends ConsumerWidget {
             icon: const Icon(Icons.publish),
             label: const Text(GradesStrings.publishAll),
           ),
+          if (reason != null)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                reason,
+                key: const ValueKey('publish-all-reason'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           if (count.hasError)
             TextButton(
               onPressed: () => ref.invalidate(countProvider),
@@ -307,10 +292,11 @@ class LecturerPublishBar extends ConsumerWidget {
     final count = await ref.read(countProvider.notifier).recount();
     if (!context.mounted) return;
     if (count == null) return;
-    if (count.count == 0) {
+    final blocked = publishAllDisabledReason(count);
+    if (blocked != null) {
       ScaffoldMessenger.maybeOf(
         context,
-      )?.showSnackBar(const SnackBar(content: Text(GradesStrings.noDrafts)));
+      )?.showSnackBar(SnackBar(content: Text(blocked)));
       return;
     }
     final confirmed = await showConfirmDialog(

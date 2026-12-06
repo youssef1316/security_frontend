@@ -11,6 +11,7 @@ import '../../../../core/ui/widgets/paged_table.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../announcements/presentation/widgets/latest_announcements_panel.dart';
+import '../../../assignments/assignments_strings.dart';
 import '../../courses_strings.dart';
 import '../../domain/entities/offering_summary.dart';
 import '../viewmodels/teaching_offerings_view_model.dart';
@@ -48,8 +49,7 @@ class TeachingOfferingsPage extends ConsumerWidget {
               onPageChanged: (p) => ref
                   .read(teachingOfferingsViewModelProvider.notifier)
                   .goToPage(p),
-              onRowTap: (o) =>
-                  context.go(Routes.offeringMaterials(o.offeringId)),
+              onRowTap: (o) => context.go(Routes.offeringWeeks(o.offeringId)),
               columns: [
                 PagedColumn('Code', (o) => Text(o.courseCode)),
                 PagedColumn(
@@ -68,12 +68,21 @@ class TeachingOfferingsPage extends ConsumerWidget {
                     '${DateOnly.display(o.endDate)}',
                   ),
                 ),
+                PagedColumn(
+                  CoursesStrings.passingGradeLabel,
+                  (o) => Text(
+                    CoursesStrings.passingGradeValue(
+                      formatMark(o.passingGrade),
+                    ),
+                  ),
+                  numeric: true,
+                ),
                 const PagedColumn(CoursesStrings.roleColumn, _roleChips),
               ],
               rowActions: (o) => [
                 TextButton(
                   onPressed: () =>
-                      context.go(Routes.offeringMaterials(o.offeringId)),
+                      context.go(Routes.offeringWeeks(o.offeringId)),
                   child: const Text(CoursesStrings.open),
                 ),
               ],

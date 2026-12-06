@@ -33,6 +33,12 @@ const prefixPaths = {
     Role.lecturer,
     Role.courseDirector,
   },
+  '/offerings/o1/gradebook': {
+    Role.student,
+    Role.ta,
+    Role.lecturer,
+    Role.courseDirector,
+  },
   '/offerings/o1/assignments/a1/submissions': {
     Role.student,
     Role.ta,

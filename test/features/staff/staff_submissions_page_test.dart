@@ -170,18 +170,25 @@ void main() {
       expect(find.byIcon(Icons.edit_note), findsNWidgets(2));
     });
 
-    testWidgets('a Lecturer has Publish on draft rows and Publish all', (
-      tester,
-    ) async {
+    testWidgets('a Lecturer has Publish all only (no per-row Publish), off '
+        'while a submission has no grade', (tester) async {
       final app = appFor(lecturerOf('o1'));
       await app.pump(tester, _url);
-      // One draft row: one Publish button, plus Publish all drafts.
-      expect(find.widgetWithText(FilledButton, 'Publish'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Publish'), findsNothing);
       expect(find.text('Publish all drafts'), findsOneWidget);
+      // The table has an ungraded row, so Publish all is disabled with a
+      // reason.
       final all = tester.widget<FilledButton>(
         find.widgetWithText(FilledButton, 'Publish all drafts'),
       );
-      expect(all.onPressed, isNotNull);
+      expect(all.onPressed, isNull);
+      expect(
+        find.text(
+          '1 submission has no grade yet. Grade every submission, then '
+          'publish all.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('a Course Director sees no edit and no publish control', (
@@ -412,58 +419,128 @@ void main() {
               ),
           ];
 
-    testWidgets('Publish asks first, then publishes one row', (tester) async {
-      final subs = drafts(1);
+    testWidgets('there is no per-row Publish button, not even for a Lecturer', (
+      tester,
+    ) async {
+      final app = appFor(
+        lecturerOf('o1'),
+        submissions: drafts(2, published: 1),
+      );
+      await app.pump(tester, _url);
+      expect(find.widgetWithText(FilledButton, 'Publish'), findsNothing);
+      expect(find.widgetWithText(TextButton, 'Publish'), findsNothing);
+      expect(find.byIcon(Icons.publish), findsOneWidget);
+      // Only "Publish all drafts" publishes.
+      expect(
+        find.widgetWithText(FilledButton, 'Publish all drafts'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Publish all is disabled with a reason while a submission has '
+        'no grade', (tester) async {
+      final subs = FakeSubmissionRepository()
+        ..staffItems = [
+          staffSubmission('s1', grade: submissionGrade('s1')),
+          staffSubmission('s2'),
+          staffSubmission('s3'),
+        ];
       final app = appFor(lecturerOf('o1'), submissions: subs);
       final grades = app.grades as FakeGradeRepository;
       await app.pump(tester, _url);
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Publish'));
-      expect(find.text('Publish this grade?'), findsOneWidget);
+      final all = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Publish all drafts'),
+      );
+      expect(all.onPressed, isNull);
       expect(
-        find.text('Publish this grade? The student will see it.'),
+        find.text(
+          '2 submissions have no grade yet. Grade every submission, then '
+          'publish all.',
+        ),
         findsOneWidget,
       );
-      // Cancel: nothing is sent.
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Publish all drafts'),
+        warnIfMissed: false,
+      );
       await tester.pumpAndSettle();
-      expect(grades.published, isEmpty);
-      // Confirm.
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Publish'));
-      await tester.tap(dialogButton('Publish'));
-      await tester.pumpAndSettle();
-      expect(grades.published, ['d0']);
-      expect(find.text('Grade published.'), findsOneWidget);
-      // The row is Published now: no Publish button, no editor.
-      expect(find.text('Published'), findsOneWidget);
-      expect(find.text('Draft'), findsNothing);
-      expect(find.widgetWithText(FilledButton, 'Publish'), findsNothing);
-      expect(find.byIcon(Icons.edit_note), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(grades.publishAllCalls, 0);
     });
 
-    testWidgets('409 grade.already_published: message and the list reloads', (
+    testWidgets('the reason uses the singular for one submission', (
       tester,
     ) async {
-      final subs = drafts(1);
+      final subs = FakeSubmissionRepository()
+        ..staffItems = [
+          staffSubmission('s1', grade: submissionGrade('s1')),
+          staffSubmission('s2'),
+        ];
       final app = appFor(lecturerOf('o1'), submissions: subs);
-      final grades = app.grades as FakeGradeRepository
-        ..publishFailure = const ConflictFailure(
-          code: 'grade.already_published',
-        );
       await app.pump(tester, _url);
-      // Someone else published it meanwhile.
-      subs.staffItems = [
-        staffSubmission(
-          'd0',
-          grade: submissionGrade('d0', status: GradeStatus.published),
+      expect(
+        find.text(
+          '1 submission has no grade yet. Grade every submission, then '
+          'publish all.',
         ),
-      ];
-      await tapVisible(tester, find.widgetWithText(FilledButton, 'Publish'));
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Publish all turns on once the last submission is graded', (
+      tester,
+    ) async {
+      final subs = FakeSubmissionRepository()
+        ..staffItems = [
+          staffSubmission('s1', grade: submissionGrade('s1')),
+          staffSubmission('s2'),
+        ];
+      final app = appFor(lecturerOf('o1'), submissions: subs);
+      await app.pump(tester, _url);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Publish all drafts'),
+            )
+            .onPressed,
+        isNull,
+      );
+      // The Lecturer grades the last one (the draft editor).
+      await tapVisible(tester, find.widgetWithText(TextButton, 'Grade'));
+      await tester.enterText(field('Mark'), '60');
+      await tester.tap(dialogButton('Save'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('no grade yet'), findsNothing);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Publish all drafts'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('409 grade.ungraded_submissions shows a clear message', (
+      tester,
+    ) async {
+      final app = appFor(lecturerOf('o1'), submissions: drafts(2));
+      (app.grades as FakeGradeRepository).publishAllFailure =
+          const ConflictFailure(code: 'grade.ungraded_submissions');
+      await app.pump(tester, _url);
+      await tapVisible(
+        tester,
+        find.widgetWithText(FilledButton, 'Publish all drafts'),
+      );
       await tester.tap(dialogButton('Publish'));
       await tester.pumpAndSettle();
-      expect(grades.published, ['d0']);
-      expect(find.text('This grade is already published.'), findsOneWidget);
-      expect(find.text('Published'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Publish'), findsNothing);
+      expect(
+        find.text(
+          'Some submissions have no grade yet. Grade every submission, then '
+          'publish all.',
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('Publish all states the count, then shows the response count', (
@@ -577,7 +654,7 @@ void main() {
       );
     });
 
-    testWidgets('the buttons wait while a publish runs', (tester) async {
+    testWidgets('the button waits while a publish runs', (tester) async {
       final subs = drafts(2);
       final app = appFor(lecturerOf('o1'), submissions: subs);
       final grades = app.grades as FakeGradeRepository;
@@ -586,7 +663,7 @@ void main() {
       grades.gate = gate.future;
       await tapVisible(
         tester,
-        find.widgetWithText(FilledButton, 'Publish').first,
+        find.widgetWithText(FilledButton, 'Publish all drafts'),
       );
       await tester.tap(dialogButton('Publish'));
       // Let the dialog finish closing (its own button is gone then).
@@ -596,11 +673,6 @@ void main() {
         find.widgetWithText(FilledButton, 'Publish all drafts'),
       );
       expect(all.onPressed, isNull);
-      for (final b in tester.widgetList<ButtonStyleButton>(
-        find.widgetWithText(FilledButton, 'Publish'),
-      )) {
-        expect(b.onPressed, isNull);
-      }
       gate.complete();
       await tester.pumpAndSettle();
     });

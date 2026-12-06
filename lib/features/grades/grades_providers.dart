@@ -7,7 +7,6 @@ import 'domain/repositories/grade_repository.dart';
 import 'domain/usecases/edit_published_grade.dart';
 import 'domain/usecases/list_my_grades.dart';
 import 'domain/usecases/publish_all_grades.dart';
-import 'domain/usecases/publish_grade.dart';
 import 'domain/usecases/save_grade_draft.dart';
 
 part 'grades_providers.g.dart';
@@ -27,10 +26,6 @@ ListMyGrades listMyGrades(Ref ref) =>
 @riverpod
 SaveGradeDraft saveGradeDraft(Ref ref) =>
     SaveGradeDraft(ref.watch(gradeRepositoryProvider));
-
-@riverpod
-PublishGrade publishGrade(Ref ref) =>
-    PublishGrade(ref.watch(gradeRepositoryProvider));
 
 @riverpod
 PublishAllGrades publishAllGrades(Ref ref) =>

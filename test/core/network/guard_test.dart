@@ -65,6 +65,29 @@ void main() {
       expect(mapDioException(e), const ValidationFailure({}));
     });
 
+    test(
+      '422 with a rule code is a validation failure with that code',
+      () async {
+        final e = await fail(
+          422,
+          body: {
+            'status': 422,
+            'title': 'Rule',
+            'code': 'assignment.weight_exceeds_total',
+          },
+        );
+        expect(
+          mapDioException(e),
+          const ValidationFailure({}, code: 'assignment.weight_exceeds_total'),
+        );
+      },
+    );
+
+    test('422 with no ProblemDetails body is a server failure', () async {
+      final e = await fail(422);
+      expect(mapDioException(e), const ServerFailure(null));
+    });
+
     test('400 with no body is not a validation answer', () async {
       final e = await fail(400);
       expect(mapDioException(e), const ServerFailure(null));

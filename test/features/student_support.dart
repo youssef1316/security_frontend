@@ -30,6 +30,10 @@ import 'package:frontend/features/courses/domain/entities/course_material.dart';
 import 'package:frontend/features/courses/domain/entities/offering_summary.dart';
 import 'package:frontend/features/courses/domain/repositories/material_repository.dart';
 import 'package:frontend/features/courses/domain/repositories/offering_repository.dart';
+import 'package:frontend/features/gradebook/domain/entities/gradebook.dart';
+import 'package:frontend/features/gradebook/domain/repositories/gradebook_repository.dart';
+import 'package:frontend/features/gradebook/gradebook_providers.dart';
+import 'package:frontend/features/gradebook/gradebook_routes.dart';
 import 'package:frontend/features/grades/domain/entities/bulk_publish_result.dart';
 import 'package:frontend/features/grades/domain/entities/grade_edit.dart';
 import 'package:frontend/features/grades/domain/entities/grade_input.dart';
@@ -60,6 +64,8 @@ OfferingSummary offering(
   String term = 'Autumn',
   bool readOnly = false,
   List<String> roles = const [],
+  double passingGrade = 50,
+  List<OfferingWeek> weeks = const [],
 }) => OfferingSummary(
   offeringId: id,
   courseId: 'c-$id',
@@ -69,8 +75,14 @@ OfferingSummary offering(
   term: term,
   startDate: DateTime.utc(2026, 9, 1),
   endDate: DateTime.utc(2027, 1, 15),
+  passingGrade: passingGrade,
+  weekCount: 12,
+  weeks: weeks,
   readOnly: readOnly,
-  enrolmentStatus: readOnly ? 'Completed' : 'Active',
+  // Staff offerings carry no enrolment status.
+  enrolmentStatus: roles.isNotEmpty
+      ? null
+      : (readOnly ? 'Completed' : 'Active'),
   roles: roles,
 );
 
@@ -81,6 +93,9 @@ CourseMaterial material(
   String sha256 =
       'abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
   int size = 2048,
+  bool isHidden = false,
+  int? week,
+  DateTime? visibleFrom,
 }) => CourseMaterial(
   id: id,
   offeringId: offeringId,
@@ -89,6 +104,9 @@ CourseMaterial material(
   sizeBytes: size,
   sha256: sha256,
   createdAt: DateTime.utc(2026, 10, 2, 9),
+  isHidden: isHidden,
+  weekNumber: week,
+  visibleFrom: visibleFrom,
 );
 
 Assignment assignment(
@@ -98,6 +116,9 @@ Assignment assignment(
   String? instructions = 'Write 500 words.',
   DateTime? dueAt,
   double maxMark = 100,
+  bool isGraded = false,
+  double? weight,
+  int? week,
 }) => Assignment(
   id: id,
   offeringId: offeringId,
@@ -105,6 +126,9 @@ Assignment assignment(
   instructions: instructions,
   dueAt: dueAt ?? DateTime.utc(2026, 12, 1, 12),
   maxMark: maxMark,
+  isGraded: isGraded,
+  weightPercent: weight,
+  weekNumber: week,
   createdAt: DateTime.utc(2026, 10, 1),
   updatedAt: DateTime.utc(2026, 10, 1),
 );
@@ -160,10 +184,11 @@ StaffSubmission staffSubmission(
   String filename = 'essay.pdf',
   bool isLate = false,
   SubmissionGrade? grade,
+  String? studentId,
 }) => StaffSubmission(
   id: id,
   assignmentId: assignmentId,
-  studentId: 'st-$id',
+  studentId: studentId ?? 'st-$id',
   studentName: studentName,
   studentUniversityId: universityId,
   attemptNo: attempt,
@@ -278,6 +303,8 @@ class MaterialUploadCall {
   final DateTime? visibleFrom;
   final String filename;
   final List<int> bytes;
+  bool hidden = false;
+  int? week;
 }
 
 class FakeMaterialRepository implements MaterialRepository {
@@ -287,6 +314,12 @@ class FakeMaterialRepository implements MaterialRepository {
   final List<String> offeringIds = [];
   final List<MaterialUploadCall> uploads = [];
   final List<String> deleted = [];
+
+  /// The `(materialId, hidden)` of every visibility change.
+  final List<(String, bool)> visibility = [];
+
+  /// The answer of `setVisibility`.
+  Result<void> visibilityResult = const Ok<void>(null);
 
   /// Decides the answer of `upload`. The default accepts the file.
   Future<Result<CourseMaterial>> Function(
@@ -313,11 +346,15 @@ class FakeMaterialRepository implements MaterialRepository {
     String offeringId, {
     String? title,
     DateTime? visibleFrom,
+    bool hidden = false,
+    int? week,
     required String filename,
     required Uint8List bytes,
     UploadProgress? onProgress,
   }) async {
-    final call = MaterialUploadCall(title, visibleFrom, filename, bytes);
+    final call = MaterialUploadCall(title, visibleFrom, filename, bytes)
+      ..hidden = hidden
+      ..week = week;
     uploads.add(call);
     final handler = onUpload;
     if (handler != null) return handler(call, onProgress);
@@ -325,9 +362,37 @@ class FakeMaterialRepository implements MaterialRepository {
       'm-new',
       offeringId: offeringId,
       title: title ?? filename,
+      isHidden: hidden,
+      week: week,
     );
     items = [created, ...items];
     return Ok(created);
+  }
+
+  @override
+  Future<Result<void>> setVisibility(
+    String offeringId,
+    String materialId, {
+    required bool hidden,
+  }) async {
+    visibility.add((materialId, hidden));
+    if (visibilityResult is Ok<void>) {
+      items = [
+        for (final m in items)
+          if (m.id == materialId)
+            material(
+              m.id,
+              offeringId: m.offeringId,
+              title: m.title,
+              isHidden: hidden,
+              week: m.weekNumber,
+              visibleFrom: m.visibleFrom,
+            )
+          else
+            m,
+      ];
+    }
+    return visibilityResult;
   }
 
   @override
@@ -372,6 +437,9 @@ class FakeAssignmentRepository implements AssignmentRepository {
         instructions: input.instructions,
         dueAt: input.dueAt,
         maxMark: input.maxMark,
+        isGraded: input.isGraded,
+        weightPercent: input.weightPercent,
+        weekNumber: input.weekNumber,
         createdAt: DateTime.utc(2026, 10, 1),
         updatedAt: DateTime.utc(2026, 11, 1),
       );
@@ -482,7 +550,6 @@ class FakeGradeRepository implements GradeRepository {
   List<StudentGrade> items;
   final FakeSubmissionRepository? linked;
   final List<SavedGrade> saved = [];
-  final List<String> published = [];
   int publishAllCalls = 0;
   final List<EditedGrade> edited = [];
 
@@ -490,12 +557,11 @@ class FakeGradeRepository implements GradeRepository {
   /// grade.version_conflict`).
   Failure? editFailure;
 
-  /// When set, `saveDraft`, `publish` and `publishAll` wait for it first.
+  /// When set, `saveDraft` and `publishAll` wait for it first.
   Future<void>? gate;
 
   /// Forces the answer of `saveDraft` (for example `409 grade.published_locked`).
   Failure? saveFailure;
-  Failure? publishFailure;
   Failure? publishAllFailure;
 
   @override
@@ -521,6 +587,7 @@ class FakeGradeRepository implements GradeRepository {
             attempt: s.attemptNo,
             filename: s.originalFilename,
             isLate: s.isLate,
+            studentId: s.studentId,
             grade: change(s.grade),
           )
         else
@@ -545,28 +612,6 @@ class FakeGradeRepository implements GradeRepository {
     );
     _setGrade(submissionId, (_) => grade);
     return Ok(grade);
-  }
-
-  @override
-  Future<Result<SubmissionGrade>> publish(
-    String offeringId,
-    String submissionId,
-  ) async {
-    published.add(submissionId);
-    await gate;
-    final failure = publishFailure;
-    if (failure != null) return Err(failure);
-    late SubmissionGrade result;
-    _setGrade(submissionId, (old) {
-      result = submissionGrade(
-        submissionId,
-        mark: old?.mark ?? 0,
-        feedback: old?.feedback,
-        status: GradeStatus.published,
-      );
-      return result;
-    });
-    return Ok(result);
   }
 
   @override
@@ -717,6 +762,42 @@ class FakeSubmissionRepository implements SubmissionRepository {
   }
 }
 
+/// The gradebook repository over one [Gradebook] in memory: it cuts the
+/// students into the requested page and records every request.
+class FakeGradebookRepository implements GradebookRepository {
+  FakeGradebookRepository({
+    this.assignments = const [],
+    this.students = const [],
+  });
+
+  List<GradebookAssignment> assignments;
+  List<GradebookStudent> students;
+  double passingGrade = 50;
+  Failure? failure;
+
+  /// `o1 1 25`, `o1 2 25`, ... for every request.
+  final List<String> calls = [];
+
+  @override
+  Future<Result<Gradebook>> get(
+    String offeringId, {
+    int? page,
+    int? pageSize,
+  }) async {
+    calls.add('$offeringId $page $pageSize');
+    final f = failure;
+    if (f != null) return Err(f);
+    return Ok(
+      Gradebook(
+        offeringId: offeringId,
+        passingGrade: passingGrade,
+        assignments: assignments,
+        students: slice(students, page, pageSize),
+      ),
+    );
+  }
+}
+
 // ------------------------------------------------------------------- app
 
 /// All the student routes, over fakes. Returns what the pages used.
@@ -729,9 +810,11 @@ class StudentApp {
     GradeRepository? grades,
     OfferingAnnouncementRepository? offeringAnnouncements,
     DirectorRepository? director,
+    GradebookRepository? gradebook,
     this.user,
     DateTime? now,
   }) : director = director ?? FakeDirectorRepository(),
+       gradebook = gradebook ?? FakeGradebookRepository(),
        offerings = offerings ?? FakeOfferingRepository(),
        materials = materials ?? FakeMaterialRepository(const []),
        assignments = assignments ?? FakeAssignmentRepository(const []),
@@ -749,6 +832,7 @@ class StudentApp {
   final GradeRepository grades;
   final OfferingAnnouncementRepository offeringAnnouncements;
   final DirectorRepository director;
+  final GradebookRepository gradebook;
   final AppUser? user;
   final DateTime now;
 
@@ -767,6 +851,7 @@ class StudentApp {
     submissionRepositoryProvider.overrideWithValue(submissions),
     gradeRepositoryProvider.overrideWithValue(grades),
     directorRepositoryProvider.overrideWithValue(director),
+    gradebookRepositoryProvider.overrideWithValue(gradebook),
     offeringAnnouncementRepositoryProvider.overrideWithValue(
       offeringAnnouncements,
     ),
@@ -797,6 +882,7 @@ class StudentApp {
         ...announcementsRoutes,
         ...submissionsRoutes,
         ...gradesRoutes,
+        ...gradebookRoutes,
         ...directorRoutes,
       ],
     );

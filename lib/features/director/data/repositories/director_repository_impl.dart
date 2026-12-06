@@ -31,6 +31,12 @@ class DirectorRepositoryImpl implements DirectorRepository {
       guard(() => _remote.createOffering(courseId, input));
 
   @override
+  Future<Result<void>> setPassingGrade(
+    String offeringId,
+    double passingGrade,
+  ) => guard(() => _remote.setPassingGrade(offeringId, passingGrade));
+
+  @override
   Future<Result<Paged<DirectorAssignment>>> listAssignments(
     String offeringId, {
     int? page,

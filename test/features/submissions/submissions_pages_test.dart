@@ -48,7 +48,8 @@ void main() {
       expect(find.text('4 KB'), findsOneWidget);
       expect(find.text('3 MB'), findsOneWidget);
       expect(find.text(formatDateTime(s1.submittedAt)), findsNWidgets(2));
-      expect(find.text('0123456789ab'), findsNWidgets(2));
+      expect(find.text('0123456789ab'), findsNothing);
+      expect(find.text('SHA-256'), findsNothing);
       expect(find.text('Late'), findsOneWidget);
       expect(find.text('On time'), findsOneWidget);
 

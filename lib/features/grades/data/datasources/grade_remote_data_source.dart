@@ -38,13 +38,6 @@ class GradeRemoteDataSource {
     return GradeDto.fromJson(asJsonObject(response.data));
   }
 
-  Future<GradeDto> publish(String offeringId, String submissionId) async {
-    final response = await _dio.post<Object?>(
-      ApiPaths.publishGrade(offeringId, submissionId),
-    );
-    return GradeDto.fromJson(asJsonObject(response.data));
-  }
-
   Future<BulkPublishResultDto> publishAll(
     String offeringId,
     String assignmentId,

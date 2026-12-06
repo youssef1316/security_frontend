@@ -67,8 +67,8 @@ class AdminUser {
       if (!holdsGlobally(role)) role,
   ];
 
-  /// Every role that cannot be changed here: Student, TA and Lecturer, and any
-  /// role held on one offering.
+  /// Every role that cannot be changed here: Student and TA, and any role held
+  /// on one offering.
   List<UserRole> get readOnlyRoles => [
     for (final r in roles)
       if (!(r.global && isAssignable(r.role))) r,

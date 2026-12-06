@@ -19,14 +19,11 @@ abstract interface class GradeRepository {
     GradeInput input,
   );
 
-  /// `POST .../submissions/{submissionId}/grade/publish` (Lecturer, no body).
-  Future<Result<SubmissionGrade>> publish(
-    String offeringId,
-    String submissionId,
-  );
-
   /// `POST .../assignments/{assignmentId}/grades/publish` (Lecturer, no body):
-  /// every draft of the assignment, all or nothing.
+  /// every draft of the assignment, all or nothing. Grades can only be
+  /// published this way (there is no single-grade publish). The server
+  /// answers `409 grade.ungraded_submissions` while any submission has no
+  /// grade, and posts a course-wide announcement on success.
   Future<Result<BulkPublishResult>> publishAll(
     String offeringId,
     String assignmentId,

@@ -33,7 +33,7 @@ The developer knows Flutter well. Keep the architecture strict, but there is no 
 16. CSP, XSS and Flutter Web Build Settings
 17. File Upload and Download
 18. Accessibility Basics
-19. Theming (Minimal)
+19. Theming
 20. Testing
 21. Conventions
 22. Rules for Claude Code (Checklist)
@@ -937,31 +937,45 @@ void downloadViaBrowser(String apiPath) {
 - Call `SemanticsBinding.instance.ensureSemantics()` in `main()` so screen readers and automated tests can see the semantics tree on the web.
 - Make sure there is a keyboard path for everything: logical focus order (`FocusTraversalGroup`), Enter submits forms, and dialogs trap focus and close with Esc.
 - Minimum tap target 48x48. Text scale works up to 200% without clipping (avoid fixed heights).
-- Use the default Material 3 colours for contrast (WCAG AA). Never use colour alone for status (for example add the words "Published" / "Draft" next to colour chips).
+- Keep text at WCAG AA contrast (4.5:1) and non-text parts such as input borders and focus rings at 3:1. The Registry palette is checked by `test/core/ui/palette_contrast_test.dart` (the table is in FD15), so a changed colour must keep that test green. Never use colour alone for status (for example add the words "Published" / "Draft" next to colour chips).
+- Keyboard focus is always visible: buttons draw the gap ring (a 2 px petrol ring, 2 px outside), text fields a 2 px petrol border, drawer tiles an inset ring. Do not switch focus colours or overlays off.
+- Motion respects reduced motion: durations come from `AppMotion.of(context)`, which is zero when `MediaQuery.disableAnimations` is true (`ReducedMotionScope` sets it from the browser setting).
 - Mark errors with text, not only red borders. Announce async results with `SemanticsService.announce` for important actions (submit, publish).
 - Tables: use `DataTable` with header labels. Provide a list fallback on narrow screens.
 - Set the page title per route (`Title` widget or `SystemChrome.setApplicationSwitcherDescription`).
 
 ---
 
-## 19. Theming (Minimal)
+## 19. Theming
+
+The theme lives in `core/ui/app_theme.dart` (FD9, FD14, FD15). `buildTheme` outline:
 
 ```dart
 // core/ui/app_theme.dart
-ThemeData buildTheme(Brightness b) => ThemeData(
-  useMaterial3: true,
-  colorSchemeSeed: const Color(0xFF1F4E79),
-  brightness: b,
-  fontFamily: 'Inter',                 // bundled asset, not fetched at runtime
-  visualDensity: VisualDensity.standard,
-  inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
-);
+ThemeData buildTheme(Brightness b) {
+  final scheme = b == Brightness.light
+      ? registryLightScheme                     // explicit ColorScheme from RegistryPalette
+      : ColorScheme.fromSeed(seedColor: RegistryPalette.petrol, brightness: b); // unused fallback
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    fontFamily: appFontFamily,                  // 'AtkinsonHyperlegibleNext', bundled
+    textTheme: registryTextTheme,               // fixed scale, sizes 11 to 32
+    extensions: const [RegistryColors.standard],// status tones, hover tint, rule, mono and secret styles
+    visualDensity: VisualDensity.standard,
+  ).copyWith(/* app bar, card, input, data table, tabs, buttons with GapRingBorder,
+                navigation rail, drawer, menus, dialog, snackbar, tooltip, scrollbar,
+                progress indicator, text selection */);
+}
 ```
 
-- Use one seed colour, light mode only (`ThemeMode.light`, see FD14).
-- No custom animations, illustrations, splash art or decorative images.
+- Use the custom Registry palette (`RegistryPalette`), never a raw hex colour in a page. Read the extra tokens with `Theme.of(context).registry`. Every text and non-text pair is covered by the contrast test.
+- Light mode only (`ThemeMode.light`, see FD14).
+- Motion only shows a change of state, and it comes from `AppMotion` (120, 180 and 240 ms). It is zero under reduced motion. No loops except the progress indicator, no `AnimatedSwitcher` for loading (fade only the incoming child with `FadeIn`), page changes stay instant.
+- No illustrations, splash art or decorative images. The registry rule is the one signature and is used only under the app bar and at the head of the sign-in panel.
 - Use a responsive layout via one `AppScaffold`: `NavigationRail` at width >= 840, and a `Drawer` below that. Content width is capped at 1200.
-- Use shared widgets only from `core/ui/widgets`. Do not style widgets one by one.
+- Use shared widgets only from `core/ui/widgets`. Style only in `core/ui` (the theme and the shared widgets): do not style pages one by one.
+- Fonts are bundled (FD9). Code and secrets use `monoFontFamily` through the `mono` and `secret` styles of `RegistryColors`, never `'monospace'`.
 
 ---
 

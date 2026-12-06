@@ -45,12 +45,15 @@ class UploadMaterialViewModel extends _$UploadMaterialViewModel {
   @override
   UploadMaterialState build(String offeringId) => const UploadMaterialState();
 
-  /// Sends [file] with the optional [title] and [visibleFrom]. A second call
+  /// Sends [file] with the optional [title], [visibleFrom] and [week], and
+  /// the [hidden] flag. A second call
   /// while an upload runs is ignored (double-submit guard).
   Future<void> upload({
     required String? title,
     required DateTime? visibleFrom,
     required UploadFile? file,
+    bool hidden = false,
+    int? week,
   }) async {
     if (state.uploading) return;
     final cleanTitle = title?.trim() ?? '';
@@ -103,6 +106,8 @@ class UploadMaterialViewModel extends _$UploadMaterialViewModel {
         offeringId,
         title: cleanTitle.isEmpty ? null : cleanTitle,
         visibleFrom: visibleFrom?.toUtc(),
+        hidden: hidden,
+        week: week,
         filename: file.name,
         bytes: bytes,
         onProgress: (sent, total) {

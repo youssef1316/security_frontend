@@ -8,6 +8,7 @@ import '../../../../core/error/failure.dart';
 import '../../../../core/error/failure_messages.dart';
 import '../../../../core/error/result.dart';
 import '../../admin_providers.dart';
+import '../../domain/accounts_scope.dart';
 import '../../admin_strings.dart';
 import '../../domain/admin_rules.dart';
 import '../../domain/entities/admin_user.dart';
@@ -39,7 +40,10 @@ abstract class UserProfileState with _$UserProfileState {
 @riverpod
 class UserProfileViewModel extends _$UserProfileViewModel {
   @override
-  UserProfileState build(String userId) => const UserProfileState();
+  UserProfileState build(
+    String userId, {
+    AccountsScope scope = AccountsScope.admin,
+  }) => const UserProfileState();
 
   /// Checks the fields (early feedback only) and sends the changed ones.
   /// Returns true when the profile was saved. A second call while a save runs
@@ -97,7 +101,10 @@ class UserProfileViewModel extends _$UserProfileViewModel {
     state = const UserProfileState(submitting: true);
     final link = ref.keepAlive();
     try {
-      final result = await ref.read(updateUserProvider)(userId, patch);
+      final result = await ref.read(updateUserProvider(scope: scope))(
+        userId,
+        patch,
+      );
       if (!ref.mounted) return result is Ok<void>;
       switch (result) {
         case Ok():
@@ -130,9 +137,9 @@ class UserProfileViewModel extends _$UserProfileViewModel {
   }
 
   void _afterChange() {
-    final detail = userDetailViewModelProvider(userId);
+    final detail = userDetailViewModelProvider(userId, scope: scope);
     if (ref.exists(detail)) unawaited(ref.read(detail.notifier).reload());
-    final list = usersListViewModelProvider;
+    final list = usersListViewModelProvider(scope: scope);
     if (ref.exists(list)) unawaited(ref.read(list.notifier).reload());
     // The user's own name is shown in the menus: load it again.
     if (isSelf(ref, userId)) {

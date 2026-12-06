@@ -22,6 +22,8 @@ AppUser makeUser({
   Set<Role> global = const {Role.student},
   List<OfferingRole> offering = const [],
   bool mustChange = false,
+  String? departmentId,
+  String? departmentName,
 }) => AppUser(
   id: id,
   email: email,
@@ -29,6 +31,8 @@ AppUser makeUser({
   globalRoles: global,
   offeringRoles: offering,
   mustChangePassword: mustChange,
+  departmentId: departmentId,
+  departmentName: departmentName,
 );
 
 /// The JSON of `GET /api/me` for [user].
@@ -43,6 +47,8 @@ String meJson(AppUser user) => jsonEncode({
       {'role': r.role.apiName, 'scopeType': 'course', 'scopeId': r.offeringId},
   ],
   'mustChangePassword': user.mustChangePassword,
+  'departmentId': user.departmentId,
+  'departmentName': user.departmentName,
 });
 
 String loginJson(AppUser user, String token) =>

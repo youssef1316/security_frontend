@@ -9,6 +9,7 @@ import 'package:frontend/core/error/failure.dart';
 import 'package:frontend/core/error/failure_messages.dart';
 import 'package:frontend/features/admin/admin_providers.dart';
 import 'package:frontend/features/admin/admin_strings.dart';
+import 'package:frontend/features/admin/domain/accounts_scope.dart';
 import 'package:frontend/features/admin/domain/entities/admin_user.dart';
 import 'package:frontend/features/admin/domain/entities/new_account_input.dart';
 import 'package:frontend/features/admin/presentation/viewmodels/create_account_view_model.dart';
@@ -67,8 +68,8 @@ UserProfileViewModel _profile(ProviderContainer c, String id) {
 }
 
 CreateAccountViewModel _create(ProviderContainer c) {
-  c.listen(createAccountViewModelProvider, (_, _) {});
-  return c.read(createAccountViewModelProvider.notifier);
+  c.listen(createAccountViewModelProvider(), (_, _) {});
+  return c.read(createAccountViewModelProvider().notifier);
 }
 
 DeleteGlobalAnnouncementViewModel _delete(ProviderContainer c) {
@@ -85,11 +86,11 @@ GlobalAnnouncementFormViewModel _form(ProviderContainer c) {
 /// checks that none of them shows it, in `toString()` or in a field.
 void _expectNoSecret(ProviderContainer c, String userId) {
   final states = <Object?>[
-    c.read(createAccountViewModelProvider),
+    c.read(createAccountViewModelProvider()),
     c.read(userAccountViewModelProvider(userId)),
     c.read(userProfileViewModelProvider(userId)),
-    c.read(usersSearchViewModelProvider),
-    c.read(usersListViewModelProvider),
+    c.read(usersSearchViewModelProvider()),
+    c.read(usersListViewModelProvider()),
     c.read(userDetailViewModelProvider(userId)),
   ];
   for (final state in states) {
@@ -99,7 +100,7 @@ void _expectNoSecret(ProviderContainer c, String userId) {
       reason: '$state',
     );
   }
-  final create = c.read(createAccountViewModelProvider);
+  final create = c.read(createAccountViewModelProvider());
   final account = c.read(userAccountViewModelProvider(userId));
   final fields = <String?>[
     create.emailError,
@@ -122,8 +123,8 @@ void main() {
         'and keeps it out of every provider', () async {
       final repo = FakeAdminRepository(users: [adminUser('u1')]);
       final c = _container(repo);
-      c.listen(usersListViewModelProvider, (_, _) {});
-      await c.read(usersListViewModelProvider.future);
+      c.listen(usersListViewModelProvider(), (_, _) {});
+      await c.read(usersListViewModelProvider().future);
       final vm = _create(c);
       final created = await vm.submit(
         email: ' new@example.com ',
@@ -139,9 +140,9 @@ void main() {
       expect(repo.created.single.marker, AccountMarker.lecturer);
       expect(repo.created.single.universityId, isNull);
       expect(repo.created.single.departmentId, 'd1');
-      expect(c.read(createAccountViewModelProvider).submitting, isFalse);
+      expect(c.read(createAccountViewModelProvider()).submitting, isFalse);
       // The list starts again, so it shows the new account.
-      final list = await c.read(usersListViewModelProvider.future);
+      final list = await c.read(usersListViewModelProvider().future);
       expect(list.items.first.email, 'new@example.com');
       _expectNoSecret(c, 'new-1');
       _expectNoSecret(c, 'u1');
@@ -164,7 +165,7 @@ void main() {
           ),
           isNull,
         );
-        return c.read(createAccountViewModelProvider);
+        return c.read(createAccountViewModelProvider());
       }
 
       var s = await run('user.email_taken');
@@ -196,7 +197,7 @@ void main() {
         universityId: '',
         departmentId: 'd1',
       );
-      var s = c.read(createAccountViewModelProvider);
+      var s = c.read(createAccountViewModelProvider());
       expect(s.emailError, 'bad email');
       expect(s.departmentError, 'no such department');
       expect(s.errorMessage, isNull);
@@ -211,7 +212,7 @@ void main() {
         universityId: '',
         departmentId: 'd1',
       );
-      s = c.read(createAccountViewModelProvider);
+      s = c.read(createAccountViewModelProvider());
       expect(s.departmentError, AdminStrings.departmentNotFound);
 
       repo.createFailure = const ServerFailure('abc');
@@ -222,8 +223,158 @@ void main() {
         universityId: '',
         departmentId: null,
       );
-      s = c.read(createAccountViewModelProvider);
+      s = c.read(createAccountViewModelProvider());
       expect(s.errorMessage, 'Something went wrong. Reference: abc');
+    });
+
+    test('a Course Director is sent with its department', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      final created = await _create(c).submit(
+        email: 'cd@example.com',
+        fullName: 'Dana Director',
+        marker: AccountMarker.courseDirector,
+        universityId: '',
+        departmentId: 'd1',
+      );
+      expect(created, isNotNull);
+      expect(repo.created.single.marker, AccountMarker.courseDirector);
+      expect(repo.created.single.departmentId, 'd1');
+    });
+
+    test('a Course Director without a department is refused, never sent, '
+        'and the error shows under the department', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      final vm = _create(c);
+      for (final id in [null, '', '  ']) {
+        expect(
+          await vm.submit(
+            email: 'cd@example.com',
+            fullName: 'Dana',
+            marker: AccountMarker.courseDirector,
+            universityId: '',
+            departmentId: id,
+          ),
+          isNull,
+        );
+        final s = c.read(createAccountViewModelProvider());
+        expect(s.departmentError, AdminStrings.departmentRequiredForDirector);
+        expect(s.submitting, isFalse);
+      }
+      expect(repo.created, isEmpty);
+    });
+
+    test('validate gives early feedback without sending', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      final vm = _create(c);
+      expect(vm.needsDepartment(AccountMarker.courseDirector), isTrue);
+      expect(vm.needsDepartment(AccountMarker.lecturer), isFalse);
+      expect(vm.needsDepartment(null), isFalse);
+      expect(
+        vm.validate(
+          email: 'cd@example.com',
+          fullName: 'Dana',
+          marker: AccountMarker.courseDirector,
+          universityId: '',
+          departmentId: null,
+        ),
+        isFalse,
+      );
+      expect(
+        vm.validate(
+          email: 'cd@example.com',
+          fullName: 'Dana',
+          marker: AccountMarker.courseDirector,
+          universityId: '',
+          departmentId: 'd1',
+        ),
+        isTrue,
+      );
+      expect(repo.created, isEmpty);
+    });
+
+    test('the department is optional for the other markers', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      final vm = _create(c);
+      for (final marker in [
+        null,
+        AccountMarker.student,
+        AccountMarker.ta,
+        AccountMarker.lecturer,
+      ]) {
+        expect(
+          await vm.submit(
+            email: 'a@example.com',
+            fullName: 'A',
+            marker: marker,
+            universityId: '',
+            departmentId: null,
+          ),
+          isNotNull,
+        );
+      }
+      expect(repo.created.map((i) => i.departmentId), everyElement(isNull));
+    });
+
+    test('the Students Admin scope never sends a Course Director', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      c.listen(
+        createAccountViewModelProvider(scope: AccountsScope.students),
+        (_, _) {},
+      );
+      final vm = c.read(
+        createAccountViewModelProvider(scope: AccountsScope.students).notifier,
+      );
+      expect(vm.needsDepartment(AccountMarker.courseDirector), isFalse);
+      // The scope has its own repository provider: it is not the admin fake,
+      // so only the state is checked here. Validation does not ask for a
+      // department.
+      expect(
+        vm.validate(
+          email: 'a@example.com',
+          fullName: 'A',
+          marker: AccountMarker.courseDirector,
+          universityId: '',
+          departmentId: null,
+        ),
+        isTrue,
+      );
+    });
+
+    test('the Course Director error codes map to fixed messages', () async {
+      final repo = FakeAdminRepository();
+      final c = _container(repo);
+      final vm = _create(c);
+      Future<CreateAccountState> run(ValidationFailure failure) async {
+        repo.createFailure = failure;
+        await vm.submit(
+          email: 'cd@example.com',
+          fullName: 'Dana',
+          marker: AccountMarker.courseDirector,
+          universityId: '',
+          departmentId: 'd1',
+        );
+        return c.read(createAccountViewModelProvider());
+      }
+
+      var s = await run(
+        const ValidationFailure({
+          'departmentId': ['Server words'],
+        }, code: 'department.required'),
+      );
+      expect(s.departmentError, AdminStrings.departmentRequiredForDirector);
+      expect(s.errorMessage, isNull);
+      s = await run(
+        const ValidationFailure({
+          'departmentId': ['Server words'],
+        }, code: 'department.not_found'),
+      );
+      expect(s.departmentError, AdminStrings.departmentNotFound);
+      expect(s.errorMessage, isNull);
     });
 
     test('bad values are refused before any request', () async {
@@ -240,7 +391,7 @@ void main() {
         ),
         isNull,
       );
-      final s = c.read(createAccountViewModelProvider);
+      final s = c.read(createAccountViewModelProvider());
       expect(s.emailError, isNotNull);
       expect(s.fullNameError, isNotNull);
       expect(s.universityIdError, isNotNull);
@@ -261,7 +412,7 @@ void main() {
       );
       final first = go();
       await Future<void>.delayed(Duration.zero);
-      expect(c.read(createAccountViewModelProvider).submitting, isTrue);
+      expect(c.read(createAccountViewModelProvider()).submitting, isTrue);
       expect(await go(), isNull);
       gate.complete();
       expect(await first, isNotNull);
@@ -281,9 +432,9 @@ void main() {
         departmentId: null,
       );
       vm.clearFieldError('fullName');
-      expect(c.read(createAccountViewModelProvider).emailError, isNotNull);
+      expect(c.read(createAccountViewModelProvider()).emailError, isNotNull);
       vm.clearFieldError('email');
-      expect(c.read(createAccountViewModelProvider).emailError, isNull);
+      expect(c.read(createAccountViewModelProvider()).emailError, isNull);
     });
   });
 
@@ -292,9 +443,9 @@ void main() {
       final repo = FakeAdminRepository(users: [adminUser('u1')]);
       final c = _container(repo);
       c.listen(userDetailViewModelProvider('u1'), (_, _) {});
-      c.listen(usersListViewModelProvider, (_, _) {});
+      c.listen(usersListViewModelProvider(), (_, _) {});
       await c.read(userDetailViewModelProvider('u1').future);
-      await c.read(usersListViewModelProvider.future);
+      await c.read(usersListViewModelProvider().future);
       final vm = _account(c, 'u1');
       await vm.setActive(false);
       expect(repo.updates.single.$1, 'u1');
@@ -363,10 +514,12 @@ void main() {
   });
 
   group('UserAccountViewModel: privileged roles', () {
-    test('only CourseDirector, StudentsAdmin and SystemAdmin are offered', () {
+    test('only CourseDirector, Lecturer, StudentsAdmin and SystemAdmin are '
+        'offered', () {
       final none = adminUser('u1');
       expect(none.assignableMissing, [
         Role.courseDirector,
+        Role.lecturer,
         Role.studentsAdmin,
         Role.systemAdmin,
       ]);
@@ -379,8 +532,51 @@ void main() {
         ],
       );
       expect(some.privilegedGlobalRoles, [Role.studentsAdmin]);
-      expect(some.assignableMissing, [Role.courseDirector, Role.systemAdmin]);
+      expect(some.assignableMissing, [
+        Role.courseDirector,
+        Role.lecturer,
+        Role.systemAdmin,
+      ]);
       expect(some.readOnlyRoles, hasLength(2));
+    });
+
+    test(
+      'a Lecturer is assigned without a department and removed again',
+      () async {
+        final repo = FakeAdminRepository(users: [adminUser('u1')]);
+        final c = _container(repo);
+        final vm = _account(c, 'u1');
+        expect(await vm.assignRole(Role.lecturer, departmentId: 'd1'), isTrue);
+        expect(repo.assigned.single, ('u1', Role.lecturer));
+        // A department is never sent with Lecturer.
+        expect(repo.assignedDepartments.single, isNull);
+        expect(
+          c.read(userAccountViewModelProvider('u1')).notice,
+          AdminStrings.roleAssigned,
+        );
+        await vm.revokeRole(Role.lecturer);
+        expect(repo.revoked.single, ('u1', Role.lecturer));
+        expect(
+          c.read(userAccountViewModelProvider('u1')).notice,
+          AdminStrings.roleRemoved,
+        );
+      },
+    );
+
+    test('a Course Director can also be given Lecturer', () async {
+      final repo = FakeAdminRepository(
+        users: [
+          adminUser(
+            'u1',
+            departmentId: 'd1',
+            roles: [globalRole(Role.courseDirector)],
+          ),
+        ],
+      );
+      final c = _container(repo);
+      expect(await _account(c, 'u1').assignRole(Role.lecturer), isTrue);
+      final user = repo.users.single;
+      expect(user.privilegedGlobalRoles, [Role.courseDirector, Role.lecturer]);
     });
 
     test(
@@ -389,7 +585,7 @@ void main() {
         final repo = FakeAdminRepository(users: [adminUser('u1')]);
         final c = _container(repo);
         final vm = _account(c, 'u1');
-        await vm.assignRole(Role.courseDirector);
+        await vm.assignRole(Role.courseDirector, departmentId: 'd1');
         expect(repo.assigned.single, ('u1', Role.courseDirector));
         expect(
           c.read(userAccountViewModelProvider('u1')).notice,
@@ -404,11 +600,95 @@ void main() {
       },
     );
 
-    test('Student, TA and Lecturer are refused and never sent', () async {
+    test('a CourseDirector is sent with its department', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')]);
+      final c = _container(repo);
+      final ok = await _account(
+        c,
+        'u1',
+      ).assignRole(Role.courseDirector, departmentId: 'd2');
+      expect(ok, isTrue);
+      expect(repo.assigned.single, ('u1', Role.courseDirector));
+      expect(repo.assignedDepartments.single, 'd2');
+    });
+
+    test(
+      'a CourseDirector without a department is refused, never sent',
+      () async {
+        final repo = FakeAdminRepository(users: [adminUser('u1')]);
+        final c = _container(repo);
+        final vm = _account(c, 'u1');
+        for (final id in [null, '', '  ']) {
+          expect(
+            await vm.assignRole(Role.courseDirector, departmentId: id),
+            false,
+          );
+          final state = c.read(userAccountViewModelProvider('u1'));
+          expect(state.departmentError, AdminStrings.departmentRequired);
+          expect(state.busy, isFalse);
+        }
+        expect(repo.assigned, isEmpty);
+      },
+    );
+
+    test('StudentsAdmin and SystemAdmin drop a department', () async {
       final repo = FakeAdminRepository(users: [adminUser('u1')]);
       final c = _container(repo);
       final vm = _account(c, 'u1');
-      for (final role in [Role.student, Role.ta, Role.lecturer]) {
+      await vm.assignRole(Role.studentsAdmin, departmentId: 'd1');
+      await vm.assignRole(Role.systemAdmin, departmentId: 'd1');
+      expect(repo.assignedDepartments, [null, null]);
+    });
+
+    test('a 400 on departmentId shows under the department field', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')]);
+      final c = _container(repo);
+      final vm = _account(c, 'u1');
+      String? field() =>
+          c.read(userAccountViewModelProvider('u1')).departmentError;
+      String? general() =>
+          c.read(userAccountViewModelProvider('u1')).errorMessage;
+      repo.assignFailure = const ValidationFailure(
+        {},
+        code: 'department.not_found',
+      );
+      expect(
+        await vm.assignRole(Role.courseDirector, departmentId: 'x'),
+        false,
+      );
+      expect(field(), AdminStrings.departmentNotFound);
+      expect(general(), isNull);
+      repo.assignFailure = const ValidationFailure({
+        'departmentId': ['Pick one.'],
+      });
+      await vm.assignRole(Role.courseDirector, departmentId: 'x');
+      expect(field(), 'Pick one.');
+      expect(general(), isNull);
+      vm.clearDepartmentError();
+      expect(field(), isNull);
+    });
+
+    test('an enrolled student is a 409 with a fixed message', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')])
+        ..assignFailure = const ConflictFailure(
+          code: 'course_director.enrolled_student',
+        );
+      final c = _container(repo);
+      final ok = await _account(
+        c,
+        'u1',
+      ).assignRole(Role.courseDirector, departmentId: 'd1');
+      expect(ok, isFalse);
+      final state = c.read(userAccountViewModelProvider('u1'));
+      expect(state.errorMessage, AdminStrings.courseDirectorEnrolledStudent);
+      expect(state.departmentError, isNull);
+    });
+
+    test('Student and TA are refused and never sent', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')]);
+      final c = _container(repo);
+      final vm = _account(c, 'u1');
+      for (final role in [Role.student, Role.ta]) {
         await vm.assignRole(role);
         expect(
           c.read(userAccountViewModelProvider('u1')).errorMessage,
@@ -489,6 +769,98 @@ void main() {
     });
   });
 
+  group('UserAccountViewModel: delete account', () {
+    test(
+      'deletes the user, gives a notice and builds the list again',
+      () async {
+        final repo = FakeAdminRepository(
+          users: [adminUser('u1'), adminUser('u2')],
+        );
+        final c = _container(repo);
+        c.listen(usersListViewModelProvider(), (_, _) {});
+        await c.read(usersListViewModelProvider().future);
+        final vm = _account(c, 'u1');
+        expect(await vm.deleteAccount(), isTrue);
+        expect(repo.deleted, ['u1']);
+        final state = c.read(userAccountViewModelProvider('u1'));
+        expect(state.notice, AdminStrings.accountDeleted);
+        expect(state.errorMessage, isNull);
+        expect(state.busy, isFalse);
+        final list = await c.read(usersListViewModelProvider().future);
+        expect(list.items.map((u) => u.id), ['u2']);
+      },
+    );
+
+    test('your own account is refused without a request', () async {
+      final repo = FakeAdminRepository(users: [adminUser('me')]);
+      final c = _container(repo);
+      expect(await _account(c, 'ME').deleteAccount(), isFalse);
+      expect(repo.deleted, isEmpty);
+      expect(
+        c.read(userAccountViewModelProvider('ME')).errorMessage,
+        codeMessages['user.delete_self'],
+      );
+    });
+
+    test('the Students Admin scope is refused without a request', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')]);
+      final c = _container(repo);
+      final provider = userAccountViewModelProvider(
+        'u1',
+        scope: AccountsScope.students,
+      );
+      c.listen(provider, (_, _) {});
+      expect(await c.read(provider.notifier).deleteAccount(), isFalse);
+      expect(repo.deleted, isEmpty);
+      expect(c.read(provider).errorMessage, forbiddenMessage);
+    });
+
+    test('a second action while one runs is ignored', () async {
+      final gate = Completer<void>();
+      final repo = FakeAdminRepository(users: [adminUser('u1')])
+        ..gate = gate.future;
+      final c = _container(repo);
+      final vm = _account(c, 'u1');
+      final first = vm.deleteAccount();
+      await Future<void>.delayed(Duration.zero);
+      expect(await vm.deleteAccount(), isFalse);
+      gate.complete();
+      expect(await first, isTrue);
+      expect(repo.deleted, ['u1']);
+    });
+
+    test('the four server answers have fixed messages', () async {
+      final repo = FakeAdminRepository(users: [adminUser('u1')]);
+      final c = _container(repo);
+      final vm = _account(c, 'u1');
+      String? message() =>
+          c.read(userAccountViewModelProvider('u1')).errorMessage;
+      for (final (failure, text) in [
+        (
+          const NotFoundFailure(code: 'user.not_found'),
+          AdminStrings.userNotFound,
+        ),
+        (
+          const ConflictFailure(code: 'user.delete_self'),
+          codeMessages['user.delete_self']!,
+        ),
+        (
+          const ConflictFailure(code: 'role.last_system_admin'),
+          AdminStrings.lastAdminDelete,
+        ),
+        (
+          const ConflictFailure(code: 'user.directs_active_offerings'),
+          AdminStrings.deleteDirectsOfferings,
+        ),
+      ]) {
+        repo.deleteFailure = failure;
+        expect(await vm.deleteAccount(), isFalse);
+        expect(message(), text, reason: '$failure');
+        expect(c.read(userAccountViewModelProvider('u1')).notice, isNull);
+      }
+    });
+  });
+
   group('UserAccountViewModel: reset temporary password', () {
     test(
       'returns the password only as the result and keeps it out of state',
@@ -496,7 +868,7 @@ void main() {
         final repo = FakeAdminRepository(users: [adminUser('u1')]);
         final c = _container(repo);
         c.listen(userDetailViewModelProvider('u1'), (_, _) {});
-        c.listen(usersListViewModelProvider, (_, _) {});
+        c.listen(usersListViewModelProvider(), (_, _) {});
         final issued = await c
             .read(userAccountViewModelProvider('u1').notifier)
             .resetPassword();
@@ -690,19 +1062,19 @@ void main() {
         ],
       );
       final c = _container(repo);
-      c.listen(usersListViewModelProvider, (_, _) {});
+      c.listen(usersListViewModelProvider(), (_, _) {});
       expect(
-        (await c.read(usersListViewModelProvider.future)).items,
+        (await c.read(usersListViewModelProvider().future)).items,
         hasLength(20),
       );
-      await c.read(usersListViewModelProvider.notifier).goToPage(2);
+      await c.read(usersListViewModelProvider().notifier).goToPage(2);
       expect(
-        c.read(usersListViewModelProvider).requireValue.items,
+        c.read(usersListViewModelProvider()).requireValue.items,
         hasLength(5),
       );
-      c.read(usersSearchViewModelProvider.notifier).setText('  zed ');
+      c.read(usersSearchViewModelProvider().notifier).setText('  zed ');
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      final searched = await c.read(usersListViewModelProvider.future);
+      final searched = await c.read(usersListViewModelProvider().future);
       expect(searched.items.single.fullName, 'Zed');
       expect(repo.listCalls.last.query, 'zed');
       expect(repo.listCalls.last.page, 1);
@@ -713,24 +1085,24 @@ void main() {
       () async {
         final repo = FakeAdminRepository();
         final c = _container(repo);
-        c.listen(usersListViewModelProvider, (_, _) {});
-        await c.read(usersListViewModelProvider.future);
+        c.listen(usersListViewModelProvider(), (_, _) {});
+        await c.read(usersListViewModelProvider().future);
         final before = repo.listCalls.length;
-        final search = c.read(usersSearchViewModelProvider.notifier);
+        final search = c.read(usersSearchViewModelProvider().notifier);
         search.setText('a' * 101);
         expect(
-          c.read(usersSearchViewModelProvider).error,
+          c.read(usersSearchViewModelProvider()).error,
           AdminStrings.searchTooLong,
         );
         search.setText('a\u0000');
         expect(
-          c.read(usersSearchViewModelProvider).error,
+          c.read(usersSearchViewModelProvider()).error,
           AdminStrings.searchControlChars,
         );
         await Future<void>.delayed(const Duration(milliseconds: 50));
         expect(repo.listCalls.length, before);
         search.setText('ok');
-        expect(c.read(usersSearchViewModelProvider).error, isNull);
+        expect(c.read(usersSearchViewModelProvider()).error, isNull);
       },
     );
 
@@ -738,9 +1110,9 @@ void main() {
       final repo = FakeAdminRepository()
         ..listFailure = const ForbiddenFailure();
       final c = _container(repo);
-      c.listen(usersListViewModelProvider, (_, _) {});
+      c.listen(usersListViewModelProvider(), (_, _) {});
       await expectLater(
-        c.read(usersListViewModelProvider.future),
+        c.read(usersListViewModelProvider().future),
         throwsA(const ForbiddenFailure()),
       );
     });

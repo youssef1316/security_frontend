@@ -7,6 +7,7 @@ import 'package:frontend/core/error/failure_messages.dart';
 import 'package:frontend/core/ui/widgets/status_chip.dart';
 import 'package:frontend/features/admin/admin_strings.dart';
 import 'package:frontend/features/admin/domain/entities/admin_user.dart';
+import 'package:frontend/features/admin/domain/entities/new_account_input.dart';
 import 'package:frontend/features/admin/presentation/viewmodels/create_account_view_model.dart';
 import 'package:frontend/features/admin/presentation/viewmodels/user_account_view_model.dart';
 import 'package:frontend/features/admin/presentation/viewmodels/user_profile_view_model.dart';
@@ -229,8 +230,8 @@ void main() {
       // The secret is in no provider state (the form, the list, the rest).
       final c = a.container(tester);
       final states = <Object?>[
-        c.read(createAccountViewModelProvider),
-        c.read(usersListViewModelProvider),
+        c.read(createAccountViewModelProvider()),
+        c.read(usersListViewModelProvider()),
       ];
       for (final s in states) {
         expect(s.toString().contains(secretPassword), isFalse);
@@ -301,6 +302,144 @@ void main() {
       expect(a.repo.created, isEmpty);
     });
 
+    group('Course Director', () {
+      Future<void> pickRole(WidgetTester tester, String label) async {
+        await tester.tap(find.text('No role'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> pickDepartment(WidgetTester tester, String label) async {
+        await tester.tap(find.byKey(const ValueKey('department-null')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('the pick list offers Course Director; choosing it makes '
+          'the department required', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users');
+        await tester.tap(find.text('Create account'));
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.departmentLabel), findsOneWidget);
+        await pickRole(tester, 'Course Director');
+        expect(find.text(AdminStrings.departmentLabel), findsNothing);
+        expect(find.text(AdminStrings.departmentRequiredLabel), findsOneWidget);
+        expect(find.text(AdminStrings.createDirectorWarning), findsOneWidget);
+        // No "No department" entry while a department is required.
+        await tester.tap(find.byKey(const ValueKey('department-null')));
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.noDepartment), findsNothing);
+        expect(find.text('CS · Computer Science'), findsOneWidget);
+      });
+
+      testWidgets('without a department the form says so, asks nothing and '
+          'sends nothing', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users');
+        await tester.tap(find.text('Create account'));
+        await tester.pumpAndSettle();
+        await fill(tester);
+        await pickRole(tester, 'Course Director');
+        await tester.tap(dialogButton('Create'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AdminStrings.departmentRequiredForDirector),
+          findsOneWidget,
+        );
+        // Only the form is open: no confirm step yet.
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text(AdminStrings.createDirectorTitle), findsNothing);
+        expect(a.repo.created, isEmpty);
+      });
+
+      testWidgets('a confirm names the department and the hand-over; Cancel '
+          'sends nothing, Confirm sends role and department', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users');
+        await tester.tap(find.text('Create account'));
+        await tester.pumpAndSettle();
+        await fill(tester);
+        await pickRole(tester, 'Course Director');
+        await pickDepartment(tester, 'CS · Computer Science');
+        await tester.tap(dialogButton('Create'));
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.createDirectorTitle), findsOneWidget);
+        expect(
+          find.text(
+            AdminStrings.createDirectorMessage(
+              'New Person',
+              'CS · Computer Science',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('handed over'), findsWidgets);
+        await tester.tap(find.text('Cancel').last);
+        await tester.pumpAndSettle();
+        expect(a.repo.created, isEmpty);
+        // The form is still open with its values.
+        expect(find.text(AdminStrings.createDirectorTitle), findsNothing);
+        expect(find.byType(AlertDialog), findsOneWidget);
+
+        await tester.tap(dialogButton('Create'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, AdminStrings.createDirectorConfirm),
+        );
+        await tester.pumpAndSettle();
+        final input = a.repo.created.single;
+        expect(input.marker, AccountMarker.courseDirector);
+        expect(input.marker?.apiName, 'CourseDirector');
+        expect(input.departmentId, 'd1');
+        expect(find.text(secretPassword), findsOneWidget);
+        await _closeSecretDialog(tester);
+      });
+
+      testWidgets('a server department.required answer shows under the '
+          'department', (tester) async {
+        final repo = _repo()
+          ..createFailure = const ValidationFailure({
+            'departmentId': ['Server words'],
+          }, code: 'department.required');
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users');
+        await tester.tap(find.text('Create account'));
+        await tester.pumpAndSettle();
+        await fill(tester);
+        await pickRole(tester, 'Course Director');
+        await pickDepartment(tester, 'CS · Computer Science');
+        await tester.tap(dialogButton('Create'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(FilledButton, AdminStrings.createDirectorConfirm),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text(AdminStrings.departmentRequiredForDirector),
+          findsOneWidget,
+        );
+        expect(find.text('Server words'), findsNothing);
+        expect(find.text(secretPassword), findsNothing);
+      });
+
+      testWidgets('other roles ask for no confirmation', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users');
+        await tester.tap(find.text('Create account'));
+        await tester.pumpAndSettle();
+        await fill(tester);
+        await pickRole(tester, 'Lecturer');
+        await tester.tap(dialogButton('Create'));
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.createDirectorTitle), findsNothing);
+        expect(a.repo.created.single.marker, AccountMarker.lecturer);
+        await _closeSecretDialog(tester);
+      });
+    });
+
     testWidgets('the department pick list shows names as plain text', (
       tester,
     ) async {
@@ -332,23 +471,152 @@ void main() {
       for (final section in ['Profile', 'Account status', 'Privileged roles']) {
         expect(find.text(section), findsOneWidget);
       }
-      // Held: StudentsAdmin (with Remove). Offered: the other two only.
+      // Held: StudentsAdmin (with Remove). Offered: the other three only.
       expect(find.text('Remove Students Admin'), findsOneWidget);
       expect(find.text('Assign Course Director'), findsOneWidget);
+      expect(find.text('Assign Lecturer'), findsOneWidget);
       expect(find.text('Assign System Admin'), findsOneWidget);
       expect(find.textContaining('Assign Student'), findsNothing);
       expect(find.textContaining('Assign Teaching'), findsNothing);
-      expect(find.textContaining('Assign Lecturer'), findsNothing);
       // The other roles are read only chips, with the note.
       expect(find.text('Other roles (read only)'), findsOneWidget);
       expect(find.text('Student'), findsOneWidget);
+      expect(find.text(AdminStrings.rolesNote), findsOneWidget);
+    });
+
+    testWidgets('a global Lecturer has Remove and is not a read only chip; '
+        'a course Lecturer stays read only', (tester) async {
+      final repo = FakeAdminRepository(
+        users: [
+          adminUser(
+            'l1',
+            roles: [
+              globalRole(Role.lecturer),
+              const UserRole(role: Role.lecturer, global: false),
+            ],
+          ),
+        ],
+      );
+      final a = AdminApp(repo: repo);
+      await a.pump(tester, '/admin/users/l1');
+      expect(find.text('Remove Lecturer'), findsOneWidget);
+      expect(find.text('Assign Lecturer'), findsNothing);
+      // Only the course Lecturer is left as a read only chip.
+      expect(find.text('Lecturer · this course'), findsOneWidget);
+      expect(find.text('Lecturer'), findsOneWidget);
+    });
+
+    testWidgets('assign Lecturer: a plain confirm without a department, '
+        'then Remove warns about the course assignments', (tester) async {
+      final a = AdminApp(repo: _repo());
+      await a.pump(tester, '/admin/users/u1');
+      await tapVisible(tester, find.text('Assign Lecturer'));
+      // The plain confirm: no department field, no hand-over warning.
+      expect(find.text(AdminStrings.assignTitle), findsOneWidget);
       expect(
-        find.text(
-          'Student, TA and Lecturer roles are managed by course directors '
-          'and the students admin.',
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(DropdownButtonFormField<String?>),
         ),
+        findsNothing,
+      );
+      expect(
+        find.text(AdminStrings.courseDirectorHandoverWarning),
+        findsNothing,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Assign'));
+      await tester.pumpAndSettle();
+      expect(a.repo.assigned.single, ('u1', Role.lecturer));
+      expect(a.repo.assignedDepartments.single, isNull);
+      expect(find.text('Remove Lecturer'), findsOneWidget);
+
+      await tapVisible(tester, find.text('Remove Lecturer'));
+      expect(
+        find.textContaining(AdminStrings.removeLecturerWarning),
         findsOneWidget,
       );
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await tester.pumpAndSettle();
+      expect(a.repo.revoked.single, ('u1', Role.lecturer));
+      expect(find.text('Assign Lecturer'), findsOneWidget);
+    });
+
+    group('delete account', () {
+      Finder deleteButton() =>
+          find.widgetWithText(OutlinedButton, AdminStrings.deleteAccount);
+
+      testWidgets('the button is there for another user and hidden on your '
+          'own page', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users/u1');
+        expect(deleteButton(), findsOneWidget);
+        await a.pump(tester, '/admin/users/me');
+        expect(deleteButton(), findsNothing);
+      });
+
+      testWidgets('Cancel sends nothing; Delete states that it cannot be '
+          'undone, then goes back to the list without the user', (
+        tester,
+      ) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, deleteButton());
+        expect(find.text(AdminStrings.deleteTitle), findsOneWidget);
+        expect(find.textContaining('cannot be undone'), findsOneWidget);
+        expect(find.textContaining('can never be used again'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(a.repo.deleted, isEmpty);
+        expect(a.location, '/admin/users/u1');
+
+        await tapVisible(tester, deleteButton());
+        await tester.tap(
+          find.widgetWithText(FilledButton, AdminStrings.deleteConfirm),
+        );
+        await tester.pumpAndSettle();
+        expect(a.repo.deleted, ['u1']);
+        expect(a.location, '/admin/users');
+        expect(find.text(AdminStrings.accountDeleted), findsOneWidget);
+        // The list loads again and the deleted user is gone.
+        expect(find.text('alice@example.com'), findsNothing);
+        expect(find.text('bob@example.com'), findsOneWidget);
+      });
+
+      testWidgets('an offering director is refused with a fixed message and '
+          'the page stays', (tester) async {
+        final repo = _repo()
+          ..deleteFailure = const ConflictFailure(
+            code: 'user.directs_active_offerings',
+          );
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, deleteButton());
+        await tester.tap(
+          find.widgetWithText(FilledButton, AdminStrings.deleteConfirm),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.deleteDirectsOfferings), findsOneWidget);
+        expect(a.location, '/admin/users/u1');
+        expect(find.text('Alice <b>x</b>'), findsWidgets);
+      });
+
+      testWidgets('the last System Admin answer has the delete wording', (
+        tester,
+      ) async {
+        final repo = _repo()
+          ..deleteFailure = const ConflictFailure(
+            code: 'role.last_system_admin',
+          );
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, deleteButton());
+        await tester.tap(
+          find.widgetWithText(FilledButton, AdminStrings.deleteConfirm),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(AdminStrings.lastAdminDelete), findsOneWidget);
+        expect(a.location, '/admin/users/u1');
+      });
     });
 
     testWidgets('an unknown user shows the not-found view', (tester) async {
@@ -390,7 +658,7 @@ void main() {
       for (final s in <Object?>[
         c.read(userAccountViewModelProvider('u1')),
         c.read(userProfileViewModelProvider('u1')),
-        c.read(usersListViewModelProvider),
+        c.read(usersListViewModelProvider()),
       ]) {
         expect(s.toString().contains(secretPassword), isFalse);
       }
@@ -460,12 +728,145 @@ void main() {
     ) async {
       final a = AdminApp(repo: _repo());
       await a.pump(tester, '/admin/users/u1');
-      await tapVisible(tester, find.text('Assign Course Director'));
+      await tapVisible(tester, find.text('Assign System Admin'));
+      expect(
+        find.text(AdminStrings.courseDirectorHandoverWarning),
+        findsNothing,
+      );
       await tester.tap(find.widgetWithText(FilledButton, 'Assign'));
       await tester.pumpAndSettle();
-      expect(a.repo.assigned.single, ('u1', Role.courseDirector));
-      expect(find.text('Remove Course Director'), findsOneWidget);
-      expect(find.text('Assign Course Director'), findsNothing);
+      expect(a.repo.assigned.single, ('u1', Role.systemAdmin));
+      expect(a.repo.assignedDepartments.single, isNull);
+      expect(find.text('Remove System Admin'), findsOneWidget);
+      expect(find.text('Assign System Admin'), findsNothing);
+    });
+
+    group('assign Course Director', () {
+      Finder assignButton() => find.widgetWithText(FilledButton, 'Assign');
+
+      Future<void> pickDepartment(WidgetTester tester, String label) async {
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(DropdownButtonFormField<String?>),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('asks for a department and warns about the hand-over, '
+          'Assign waits for a department', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, find.text('Assign Course Director'));
+        expect(find.text(AdminStrings.departmentRequiredLabel), findsOneWidget);
+        expect(
+          find.text(AdminStrings.courseDirectorHandoverWarning),
+          findsOneWidget,
+        );
+        // Nothing chosen: Assign is off and sends nothing.
+        expect(tester.widget<FilledButton>(assignButton()).onPressed, isNull);
+        await tester.tap(assignButton(), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(a.repo.assigned, isEmpty);
+
+        // The list has the two departments and no "No department" entry (the
+        // profile behind the dialog still shows its own).
+        final noDepartment = find.text(AdminStrings.noDepartment);
+        final before = tester.widgetList(noDepartment).length;
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(DropdownButtonFormField<String?>),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('EE · Electrical <b>Eng</b>'), findsOneWidget);
+        expect(tester.widgetList(noDepartment).length, before);
+        await tester.tap(find.text('CS · Computer Science').last);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<FilledButton>(assignButton()).onPressed,
+          isNotNull,
+        );
+        await tester.tap(assignButton());
+        await tester.pumpAndSettle();
+        expect(a.repo.assigned.single, ('u1', Role.courseDirector));
+        expect(a.repo.assignedDepartments.single, 'd1');
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Remove Course Director'), findsOneWidget);
+      });
+
+      testWidgets('the current department is chosen at first', (tester) async {
+        final repo = FakeAdminRepository(
+          users: [adminUser('u1', departmentId: 'd2')],
+        );
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, find.text('Assign Course Director'));
+        expect(
+          tester.widget<FilledButton>(assignButton()).onPressed,
+          isNotNull,
+        );
+        await tester.tap(assignButton());
+        await tester.pumpAndSettle();
+        expect(repo.assignedDepartments.single, 'd2');
+      });
+
+      testWidgets('Cancel sends nothing', (tester) async {
+        final a = AdminApp(repo: _repo());
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, find.text('Assign Course Director'));
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(a.repo.assigned, isEmpty);
+      });
+
+      testWidgets('a department the server refuses shows under the field, '
+          'and the dialog stays open', (tester) async {
+        final repo = _repo()
+          ..assignFailure = const ValidationFailure(
+            {},
+            code: 'department.not_found',
+          );
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, find.text('Assign Course Director'));
+        await pickDepartment(tester, 'CS · Computer Science');
+        await tester.tap(assignButton());
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text(AdminStrings.departmentNotFound), findsOneWidget);
+        // Choosing another department clears the error.
+        await pickDepartment(tester, 'EE · Electrical <b>Eng</b>');
+        expect(find.text(AdminStrings.departmentNotFound), findsNothing);
+      });
+
+      testWidgets('an enrolled student shows a clear message in the dialog', (
+        tester,
+      ) async {
+        final repo = _repo()
+          ..assignFailure = const ConflictFailure(
+            code: 'course_director.enrolled_student',
+          );
+        final a = AdminApp(repo: repo);
+        await a.pump(tester, '/admin/users/u1');
+        await tapVisible(tester, find.text('Assign Course Director'));
+        await pickDepartment(tester, 'CS · Computer Science');
+        await tester.tap(assignButton());
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(AdminStrings.courseDirectorEnrolledStudent),
+          ),
+          findsOneWidget,
+        );
+      });
     });
 
     testWidgets('remove asks first; an own last-admin 409 has a fixed '

@@ -92,7 +92,7 @@ void main() {
           'maxMark': ['That mark is not allowed.'],
         });
       final app = _app(assignments: repo);
-      await app.pump(tester, '/offerings/o1/assignments');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       await tester.enterText(field('Title'), 'x');
       await _pickDateTime(tester, find.byType(DateTimeField));
@@ -138,7 +138,7 @@ void main() {
           'instructions': ['Those instructions are not allowed.'],
         });
       final app = _app(assignments: repo);
-      await app.pump(tester, '/offerings/o1/assignments');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       await tester.enterText(field('Title'), 'x');
       await _pickDateTime(tester, find.byType(DateTimeField));
@@ -207,7 +207,7 @@ void main() {
               : Ok(material('m9', title: 'Done'));
         };
       final app = _app(materials: repo);
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('Upload material'));
       await tester.enterText(field('Title (optional)'), 'x');
       await _pickDateTime(tester, find.byType(DateTimeField));
@@ -248,7 +248,7 @@ void main() {
               : Ok(material('m9', title: 'Done'));
         };
       final app = _app(materials: repo);
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('Upload material'));
       pickFile(tester, 'week1.pdf');
       await tester.pump();

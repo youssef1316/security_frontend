@@ -132,16 +132,16 @@ Notes:
 
 ---
 
-## 3. One request through all layers: "Lecturer publishes a grade"
+## 3. One request through all layers: "Lecturer publishes all grades of an assignment"
 
-Route: `POST /api/offerings/{offeringId}/submissions/{submissionId}/grade/publish`. Only a Lecturer of that offering may call it (policy `Lecturer` and scope `PublishGrade`). There is no body.
+Route: `POST /api/offerings/{offeringId}/assignments/{assignmentId}/grades/publish`. Only a Lecturer of that offering may call it (policy `Lecturer` and scope `PublishGrade`). There is no body. This is the only way to publish: the single-grade publish route was removed. The server refuses (`409 grade.ungraded_submissions`) while any submission has no grade, and on success it posts a course-wide announcement.
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant V as View (SubmissionsPage)
     participant VM as GradePublishViewModel
-    participant UC as PublishGrade
+    participant UC as PublishAllGrades
     participant RP as GradeRepository
     participant RI as GradeRepositoryImpl
     participant DS as GradeRemoteDataSource
@@ -150,30 +150,30 @@ sequenceDiagram
     participant S as Server
     participant EI as ErrorInterceptor
 
-    V->>VM: user taps Publish, publish()
-    VM->>VM: if state.submitting then return (double-submit guard)
-    VM->>VM: state = submitting
-    VM->>UC: call(offeringId, submissionId)
-    UC->>RP: publish(offeringId, submissionId)
-    RP->>RI: publish(...)
+    V->>VM: user taps "Publish all drafts", publishAll()
+    VM->>VM: if state.busy then return (double-submit guard)
+    VM->>VM: state = busy
+    VM->>UC: call(offeringId, assignmentId)
+    UC->>RP: publishAll(offeringId, assignmentId)
+    RP->>RI: publishAll(...)
     RI->>RI: guard(() async => ...)
-    RI->>DS: publish(offeringId, submissionId)
-    DS->>D: post(ApiPaths.publishGrade(...))
+    RI->>DS: publishAll(offeringId, assignmentId)
+    DS->>D: post(ApiPaths.publishAllGrades(...))
     D->>CI: onRequest (POST is an unsafe method)
     CI->>CI: use the token in memory, or fetch it once with GET /api/auth/csrf
     CI->>D: add header X-XSRF-TOKEN
     D->>S: POST (the browser adds the session cookie)
-    alt 200 GradeDto with etag
-        S-->>D: 200 GradeDto (status published) + ETag
+    alt 200 BulkPublishResult
+        S-->>D: 200 { assignmentId, publishedCount, submissionIds }
         D-->>DS: Response
-        DS-->>RI: GradeDto
-        RI-->>RP: Ok(Grade)
-        RP-->>UC: Ok(Grade)
-        UC-->>VM: Ok(Grade)
-        VM->>VM: state = saved(grade), submitting = false
+        DS-->>RI: BulkPublishResultDto
+        RI-->>RP: Ok(BulkPublishResult)
+        RP-->>UC: Ok(BulkPublishResult)
+        UC-->>VM: Ok(BulkPublishResult)
+        VM->>VM: state = message "Published N grades.", busy = false
         VM-->>V: new state
-        V->>V: row shows the chip "Published"
-        V->>V: SemanticsService.sendAnnouncement("Grade published")
+        V->>V: the table reloads, rows show the chip "Published"
+        V->>V: SemanticsService.sendAnnouncement("Published N grades.")
     else error response
         S-->>D: 4xx or 5xx
         D->>CI: onError
@@ -191,11 +191,11 @@ sequenceDiagram
 
 | Server answer | Failure | What the Lecturer sees | UI action |
 |---|---|---|---|
-| `200` | none (`Ok`) | Chip changes to "Published". The announcement "Grade published" is read by screen readers. | Row updates from the returned `GradeDto`. |
+| `200` | none (`Ok`) | "Published N grades." The rows change to "Published". Screen readers read the message. | The table and the offering announcements reload (the server posted a course-wide announcement). |
 | `403` | `ForbiddenFailure` | "You do not have permission to do this." | None. (A TA or Course Director never sees the button. A `403` here means the roles changed.) |
 | `403` with `code: "password.change_required"` | `ForbiddenFailure(code)` | Nothing in the form. | `ErrorInterceptor` calls `SessionController.refresh()`. The guard sends the user to `/change-password`. |
-| `404` (no grade for this submission) | `NotFoundFailure` | "This item was not found or you do not have access to it." | Reload the submissions list. |
-| `409` with `code: "grade.already_published"` | `ConflictFailure(code)` | "This grade is already published." | Reload the list so the row shows "Published". |
+| `404` (assignment not of this offering) | `NotFoundFailure` | "This item was not found or you do not have access to it." | Reload the submissions list. |
+| `409` with `code: "grade.ungraded_submissions"` | `ConflictFailure(code)` | "Some submissions have no grade yet. Grade every submission, then publish all." | Reload the list. The button is normally already disabled, with the reason written next to it. |
 | `400` with no body | CSRF failure (FD4) | Nothing at first. | The interceptor fetches a new token and sends the same request once more (below). |
 
 ### 3.2 The CSRF retry (FD4)
@@ -489,6 +489,7 @@ Notes:
 
 - `landingFor(user)` uses this priority: SystemAdmin goes to `/admin/users`, StudentsAdmin to `/students-admin/offerings`, CourseDirector to `/director/offerings`, Lecturer or TA to `/staff/offerings`, Student to `/student/courses`, otherwise `/403`.
 - Prefix matching works on whole path segments. `/student` matches `/student` and `/student/...`, and does **not** match `/students-admin/...`. (A plain `startsWith('/student')` would wrongly match `/students-admin`. A routing test covers this.)
+- `/students-admin/students/accounts` and `/students-admin/students/accounts/:id` sit under the `students-admin` prefix, so the guard table above is unchanged: only a Students Admin opens them (a System Admin gets `/403`, and the System Admin's `/admin/users*` stay System Admin only).
 - A signed-out user who opens an unknown path is sent to `/login`. A signed-in user gets the 404 page (`errorBuilder`).
 - `/account` and `/announcements` need a signed-in user with no must-change flag. They have no role prefix.
 
@@ -522,18 +523,22 @@ Common errors (`401` expiry, `403 password.change_required`, `429`, `5xx`, netwo
 | `/student/submissions` | My submissions and download | Student | `GET /student/submissions`, `GET /student/submissions/{submissionId}/download` |
 | `/student/grades` | My grades (published only) | Student | `GET /student/grades` |
 | `/staff/offerings` | Teaching offerings | TA, Lecturer | `GET /staff/offerings`, `GET /announcements/global` (newest 3) |
-| `/offerings/:offeringId/materials` | Materials: list, download, upload, delete | Student, TA, Lecturer (the prefix also lets a Course Director in, but the page shows nothing for that role and the server answers `403`) | `GET /offerings/{offeringId}/materials`, `GET .../materials/{materialId}/download`, `POST .../materials` (TA, Lecturer), `DELETE .../materials/{materialId}` (TA, Lecturer) |
-| `/offerings/:offeringId/assignments` | Assignments: list, create, edit | Student, TA, Lecturer | `GET /offerings/{offeringId}/assignments`, `POST .../assignments` (TA, Lecturer), `PUT .../assignments/{assignmentId}` (TA, Lecturer) |
+| `/offerings/:offeringId/weeks` | Weeks grid: one card per week (Week 1 to 12, with dates, a decorative pattern and "N materials · N assignments"), the current week marked "This week", then a "General" card for content with no week (students see it only when it holds something) | Student, TA, Lecturer (the prefix also lets a Course Director in, but the page shows nothing for that role and makes no request) | `GET /offerings/{offeringId}/materials`, `GET /offerings/{offeringId}/assignments` (both scanned in full to count per week) |
+| `/offerings/:offeringId/weeks/:week` | One week (`:week` is `1` to the week count, or `general`): its materials (download; staff: visibility chip, Hide/Show, delete), then its assignments (submission points) with Graded/Ungraded badges. Staff get "Upload material" and "New assignment" with this week preselected. Any other `:week` value shows "This week does not exist." | Student, TA, Lecturer | `GET /offerings/{offeringId}/materials`, `GET .../materials/{materialId}/download`, `POST .../materials` (TA, Lecturer), `PATCH .../materials/{materialId}/visibility` (TA, Lecturer), `DELETE .../materials/{materialId}` (TA, Lecturer), `GET /offerings/{offeringId}/assignments`, `POST .../assignments` (TA, Lecturer) |
+| `/offerings/:offeringId/materials`, `/offerings/:offeringId/assignments` | Old addresses: redirect to `/offerings/:offeringId/weeks` | Same as the weeks grid | none |
 | `/offerings/:offeringId/announcements` | Offering announcements | Student, TA, Lecturer | `GET /offerings/{offeringId}/announcements`, `POST .../announcements` (TA, Lecturer), `DELETE .../announcements/{announcementId}` (TA, Lecturer) |
-| `/offerings/:offeringId/assignments/:assignmentId` | Assignment detail: submit (student), own attempts | Student, TA, Lecturer | `GET /offerings/{offeringId}/assignments` (no single-assignment route exists), `POST .../assignments/{assignmentId}/submissions` (active student), `GET /student/submissions` (own attempts, filtered in the client) |
-| `/offerings/:offeringId/assignments/:assignmentId/submissions` | Submissions table and grading | TA, Lecturer, Course Director (the page checks `roleIn(offeringId)`) | `GET .../assignments/{assignmentId}/submissions`, `GET /offerings/{offeringId}/submissions/{submissionId}/download`, `PUT .../submissions/{submissionId}/grade` (TA, Lecturer), `POST .../grade/publish` (Lecturer), `POST .../assignments/{assignmentId}/grades/publish` (Lecturer), `PATCH .../grade` (Course Director) |
+| `/offerings/:offeringId/gradebook` | Gradebook (read-only): one row per student (sticky name column), one column per assignment (title, weight or "Ungraded", maximum mark), then Overall ("Provisional" while drafts count, or "No grades yet") and a Pass/Fail chip. The page only shows what the server sends and works out nothing. Paged (25 students). TA and Lecturer see published and draft marks; the Course Director sees published only (the server decides). The tab is for TA, Lecturer and Course Director; a student on this route gets a fixed note and no request | TA, Lecturer, Course Director (the prefix also lets a student in, but the shell shows a note and makes no request) | `GET /offerings/{offeringId}/gradebook?page=&pageSize=` |
+| `/offerings/:offeringId/assignments/:assignmentId` | Assignment detail: submit (student), own attempts, edit (TA, Lecturer). "Back to week" returns to the assignment's week (General when it has none) | Student, TA, Lecturer | `GET /offerings/{offeringId}/assignments` (no single-assignment route exists), `POST .../assignments/{assignmentId}/submissions` (active student), `GET /student/submissions` (own attempts, filtered in the client) |
+| `/offerings/:offeringId/assignments/:assignmentId/submissions` | Submissions table and grading | TA, Lecturer, Course Director (the page checks `roleIn(offeringId)`) | `GET .../assignments/{assignmentId}/submissions`, `GET /offerings/{offeringId}/submissions/{submissionId}/download`, `PUT .../submissions/{submissionId}/grade` (TA, Lecturer), `POST .../assignments/{assignmentId}/grades/publish` (Lecturer), `PATCH .../grade` (Course Director) |
 | `/director/offerings` | Directed offerings (paged) | Course Director | `GET /director/offerings`, `GET /announcements/global` (newest 3) |
 | `/director/courses/new` | Create course | Course Director | `GET /departments`, `POST /courses` |
-| `/director/courses/:courseId/offerings/new` | Create offering (term from a pick list: Term 1, Term 2, Term 3, Summer; the end date may equal the start date, as the backend allows) | Course Director | `POST /courses/{courseId}/offerings`, then `GET /me` (picks up the new course-scoped CD row) |
+| `/director/courses/:courseId/offerings/new` | Create offering (academic year, Semester 1 or Semester 2, passing grade; the dates are calculated and shown read-only: Semester 1 is 15 Sep to 15 Dec of the first year, Semester 2 is 15 Jan to 15 Apr of the second year) | Course Director | `POST /courses/{courseId}/offerings`, then `GET /me` (picks up the new course-scoped CD row) |
 | `/director/offerings/:offeringId/assignments` | Assignments for grading (D98) | Course Director | `GET /director/offerings/{offeringId}/assignments` |
 | `/director/offerings/:offeringId/staff` | Offering staff | Course Director | `GET /offerings/{offeringId}/staff`, `POST .../staff`, `DELETE .../staff/{userId}/{role}`, `GET /staff-directory` |
 | `/students-admin/offerings` | Offerings list (code, title, year, term) | Students Admin | `GET /students-admin/offerings`, `GET /announcements/global` (newest 3) |
 | `/students-admin/offerings/:offeringId/enrolments` | Enrolments | Students Admin | `GET /students-admin/offerings/{offeringId}/enrolments`, `GET /students-admin/students`, `POST .../enrolments`, `PATCH /students-admin/enrolments/{enrolmentId}` |
+| `/students-admin/students/accounts` | Student accounts: search, create (the System Admin users page, student accounts only; no roles column, no announcements panel) | Students Admin | `GET /students-admin/students/accounts`, `POST /students-admin/students/accounts` |
+| `/students-admin/students/accounts/:id` | Student account detail (profile, status, temporary password, force logout; no roles, no access report) | Students Admin | `PATCH /students-admin/students/accounts/{id}`, `POST .../{id}/temporary-password`, `POST .../{id}/sessions/revoke` |
 | `/admin/users` | Users: search, create | System Admin | `GET /admin/users`, `POST /admin/users`, `GET /departments`, `GET /announcements/global` (newest 3) |
 | `/admin/users/:id` | User detail | System Admin | `PATCH /admin/users/{id}`, `POST /admin/users/{id}/roles`, `DELETE /admin/users/{id}/roles/{role}`, `POST /admin/users/{id}/temporary-password`, `POST /admin/users/{id}/sessions/revoke` |
 | `/admin/announcements` | Global announcements: create, delete | System Admin | `GET /announcements/global`, `POST /announcements/global`, `DELETE /announcements/global/{announcementId}` |
@@ -545,6 +550,7 @@ Common errors (`401` expiry, `403 password.change_required`, `429`, `5xx`, netwo
 Notes on missing read routes:
 
 - There is no route to read one offering, one assignment or one user. Pages that need a title (offering header, assignment detail, user detail) take the item from the list they came from (passed with the route) or, after a browser refresh, search the same list again by id. The role that owns the list is the role that may open the page.
+- The student account detail page has no `GET` of one account either: it finds the student again in `GET /students-admin/students/accounts?q=...`. A target that is not a student account answers `404 student_account.not_found` and the page shows the not-found view.
 - The user detail page has no `GET /admin/users/{id}`. After a refresh it finds the user again with `GET /admin/users?q=...` from the list.
 
 ### 6.4 Guard prefix table
@@ -576,10 +582,10 @@ The guard and the hidden buttons only make the app easier to use. The **server i
 | TA | Teaching offerings, Announcements, Account, Security guidance |
 | Lecturer | Teaching offerings, Announcements, Account, Security guidance |
 | Course Director | Directed offerings, Create course, Announcements, Account, Security guidance |
-| Students Admin | Offerings (enrolments), Announcements, Account, Security guidance |
+| Students Admin | Offerings (enrolments), Student accounts, Announcements, Account, Security guidance |
 | System Admin | Users, Global announcements, Incidents, Login attempts, Audit log, Access report, Announcements, Account, Security guidance |
 
-The offering tabs (Materials, Assignments, Announcements) appear inside an offering for Student, TA and Lecturer. Course Director offering actions are "Staff" and "Assignments for grading" (the D98 list, then the submissions list). Students Admin and System Admin menus have no link to course content, submissions or grades.
+The offering tabs (Weeks, Announcements) appear inside an offering for Student, TA and Lecturer. Materials and assignments live inside the week cards; "Open" on My courses and Teaching goes to the weeks grid. Course Director offering actions are "Staff" and "Assignments for grading" (the D98 list, then the submissions list). Students Admin and System Admin menus have no link to course content, submissions or grades.
 
 ### 7.2 Role switcher
 
@@ -622,9 +628,9 @@ Rules:
 | Screen | User action | API call | Success | Possible errors |
 |---|---|---|---|---|
 | My courses | Open the page | `GET /api/student/offerings` | Cards or table with course, year, term, dates, "Read-only" chip when `readOnly` | `403`: Forbidden message |
-| Offering: materials | Open the Materials tab | `GET /api/offerings/{offeringId}/materials` | List (title, type, size, SHA-256, date). Only materials visible now. | `404`: NotFound message (withdrawn or not linked) |
+| Offering: weeks | Open the Weeks tab | `GET /api/offerings/{offeringId}/materials`, `GET /api/offerings/{offeringId}/assignments` | Week cards with dates and counts; "This week" on the current one. Only materials visible now are counted. | `404`: NotFound message (withdrawn or not linked) |
+| Offering: one week | Click a week card | (the lists above, filtered to that week in the client) | Materials (title, type, size, SHA-256, date), then assignments by due date (title, Graded x% or Ungraded, due, max mark, Overdue) | `404`: NotFound message |
 | Offering: materials | Click Download | `GET /api/offerings/{offeringId}/materials/{materialId}/download` | Browser saves the file (`Content-Disposition: attachment`) | `404`: the browser shows a failed download (unknown, deleted, hidden or missing file) |
-| Offering: assignments | Open the Assignments tab | `GET /api/offerings/{offeringId}/assignments` | List ordered by due date (title, instructions, due, max mark) | `404`: NotFound message |
 | Offering: announcements | Open the Announcements tab | `GET /api/offerings/{offeringId}/announcements` | Newest first, plain text | `404`: NotFound message |
 | Assignment detail | Pick a file and press Submit (section 10) | `POST /api/offerings/{offeringId}/assignments/{assignmentId}/submissions` (multipart) | `201`: receipt (attempt number, SHA-256 shortened, time, "Submitted late" if `isLate`) | `400 upload.file_required`, `upload.extension_not_allowed`, `upload.double_extension`, `upload.empty`, `upload.signature_mismatch`, `upload.text_invalid`, `upload.single_file_only`: file field message. `413 upload.too_large`: "The file is too large (maximum 25 MB)." `429`: rate-limit message. `403` (completed): Forbidden message. `404` (withdrawn, not enrolled or assignment of another offering): NotFound message |
 | Assignment detail | See own attempts | `GET /api/student/submissions` (filtered by assignment in the client) | List of attempts | `403`: Forbidden message |
@@ -639,10 +645,10 @@ Rules: a TA can upload and delete materials, create and edit assignments, post a
 | Screen | User action | API call | Success | Possible errors |
 |---|---|---|---|---|
 | Teaching offerings | Open the page | `GET /api/staff/offerings` | List with the role (`TA`) per offering | `403`: Forbidden message |
-| Materials | Upload (title, optional "visible from", file) | `POST /api/offerings/{offeringId}/materials` (multipart, text fields first, file last) | `201`: the list reloads | `400` with an `upload.*` code or field errors: message under the field. `413 upload.too_large`: too-large message. `429`: rate-limit message. `403`: Forbidden message. `404`: NotFound message |
-| Materials | Delete one | `DELETE /api/offerings/{offeringId}/materials/{materialId}` (after a confirm dialog) | `204`: the row disappears (soft delete) | `404`: NotFound message |
-| Assignments | Create | `POST /api/offerings/{offeringId}/assignments` | `201`: list reloads | `400`: field errors (title, due date, max mark above 0 and up to 999.99) |
-| Assignments | Edit | `PUT /api/offerings/{offeringId}/assignments/{assignmentId}` | `200` | `400`: field errors. `404`: assignment of another offering |
+| Week page | Upload (title, optional "visible from", hide from students, week preselected from the page, file) | `POST /api/offerings/{offeringId}/materials` (multipart, text fields first, file last) | `201`: the list reloads | `400` with an `upload.*` code or field errors: message under the field. `413 upload.too_large`: too-large message. `429`: rate-limit message. `403`: Forbidden message. `404`: NotFound message |
+| Week page | Delete a material | `DELETE /api/offerings/{offeringId}/materials/{materialId}` (after a confirm dialog) | `204`: the row disappears (soft delete) | `404`: NotFound message |
+| Week page | New assignment (week preselected from the page) | `POST /api/offerings/{offeringId}/assignments` | `201`: list reloads | `400`: field errors (title, due date, max mark above 0 and up to 999.99) |
+| Assignment detail | Edit | `PUT /api/offerings/{offeringId}/assignments/{assignmentId}` | `200` | `400`: field errors. `404`: assignment of another offering |
 | Announcements | Create, delete | `POST /api/offerings/{offeringId}/announcements`, `DELETE .../announcements/{announcementId}` | `201`, `204` | `400`: field errors. `404`: NotFound message |
 | Submissions table | Open | `GET /api/offerings/{offeringId}/assignments/{assignmentId}/submissions` | Table: student, university id, attempt, file, size, SHA-256, time, late, grade chip | `404`: assignment of another offering |
 | Submissions table | Download a file | `GET /api/offerings/{offeringId}/submissions/{submissionId}/download` | File saved | `404`: failed download |
@@ -654,10 +660,9 @@ A Lecturer has everything a TA has, plus:
 
 | Screen | User action | API call | Success | Possible errors |
 |---|---|---|---|---|
-| Submissions table | Publish one grade (row button) | `POST /api/offerings/{offeringId}/submissions/{submissionId}/grade/publish` | `200`: the row becomes "Published" | `404`: no grade yet. `409 grade.already_published`: "This grade is already published." (list reloads). `403`: Forbidden message |
-| Submissions table | "Publish all drafts" | A confirm dialog states the count ("Publish N draft grades? Students will see them."), then `POST /api/offerings/{offeringId}/assignments/{assignmentId}/grades/publish` | `200 { assignmentId, publishedCount, submissionIds }`: message "N grades published." (also "0 grades published" when nothing was left). The list reloads. | `404`: assignment of another offering. `403`: Forbidden message |
+| Submissions table | "Publish all drafts" | A confirm dialog states the count ("Publish N draft grades? Students will see them."), then `POST /api/offerings/{offeringId}/assignments/{assignmentId}/grades/publish` | `200 { assignmentId, publishedCount, submissionIds }`: message "Published N grades.". The list and the offering announcements reload. | `404`: assignment of another offering. `409 grade.ungraded_submissions`: "Some submissions have no grade yet...". `403`: Forbidden message |
 
-The button "Publish all drafts" is disabled when the count is 0. The count comes from the grades already loaded in the table. Bulk publish is all or nothing on the server (one save).
+The button "Publish all drafts" is disabled, with the reason written next to it, when any student's latest submission has no grade, or when there is no draft. The counts come from a bounded scan of the submissions (at most 1000). Bulk publish is all or nothing on the server (one save).
 
 ### 8.4 Course Director (CD)
 
@@ -672,8 +677,8 @@ Rules:
 |---|---|---|---|---|
 | Directed offerings | Open the page | `GET /api/director/offerings` | Paged list (code, title, year, term, dates) | `403`: Forbidden message |
 | Create course | Open the form (pick department and programme) | `GET /api/departments` | Pickers filled from `{ id, code, name, programmes }` | `403`: Forbidden message |
-| Create course | Submit `{ code, title, credits, description?, departmentId, programmeId? }` | `POST /api/courses` | `201`: go to `/director/courses/{courseId}/offerings/new` (B2) | `400`: invalid fields, unknown department or programme, programme of another department. `409`: "This course code is already used." `403`: the database shows no valid CourseDirector role, Forbidden message |
-| Create offering | Submit `{ academicYear (YYYY/YY), term, startDate, endDate }` | `POST /api/courses/{courseId}/offerings` | `201`: go to `/director/offerings` | `400`: field errors. `404`: not your course or unknown course. `409`: "An offering for this course, year and term already exists." |
+| Create course | Submit `{ code, title, credits, description?, programmeId? }` (the department is the director's own from `GET /me`, shown read-only; a director with no department sees a message and cannot submit, the server answers `422 course_director.no_department`) | `POST /api/courses` | `201`: go to `/director/courses/{courseId}/offerings/new` (B2) | `400`: invalid fields, unknown department or programme, programme of another department. `409`: "This course code is already used." `403`: the database shows no valid CourseDirector role, Forbidden message |
+| Create offering | Submit `{ academicYear (YYYY/YY), term (Semester 1 or Semester 2), passingGrade? }` (no dates: the server calculates them) | `POST /api/courses/{courseId}/offerings` | `201`: go to `/director/offerings` | `400`: field errors. `404`: not your course or unknown course. `409`: "An offering for this course, year and term already exists." |
 | Offering staff | Open | `GET /api/offerings/{offeringId}/staff` | List: name, university id, role, valid from, valid until (no email) | `404`: not linked |
 | Offering staff | Search a person | `GET /api/staff-directory?role=&q=` | Paged `{ id, fullName, universityId }` (search by name or university id only) | `400`: bad role or page size |
 | Offering staff | Assign `{ userId, role: TA or Lecturer, validUntil? }` | `POST /api/offerings/{offeringId}/staff` | `201`: list reloads | `400`: other role, missing user id, past end date. `404`: the person cannot be staffed, or the offering is not linked. `409 staff.self_grading`: "This person is a student of this offering and cannot also be staff." `409` (already assigned): "This person already has this role on the offering." |
@@ -696,6 +701,18 @@ Allowed status moves (D11): active to withdrawn, active to completed, withdrawn 
 | Enrolments | Find a student | `GET /api/students-admin/students?q=` | Paged `{ id, fullName, universityId }` (search is at most 100 characters) | `400`: invalid search text |
 | Enrolments | Add the student | `POST /api/students-admin/offerings/{offeringId}/enrolments` `{ studentId }` | `201`: the list reloads | `400`: missing id. `404 student.target_not_found`: "This person cannot be enrolled." `404`: unknown offering. `409 enrolment.self_grading`: "This person is staff on this offering and cannot be enrolled." (Students Admin screens; `failure_messages.dart` keeps the general wording) `409 enrolment.exists`: "This student already has an enrolment on this offering (any status)." |
 | Enrolments | Change status | `PATCH /api/students-admin/enrolments/{enrolmentId}` `{ status }` | `200`: row updates | `400`: bad status text. `404`: unknown enrolment. `409 enrolment.invalid_transition`: "This status change is not allowed." `409 enrolment.self_grading`: as above. `409 enrolment.student_not_eligible`: "This student is not eligible (inactive or no longer a student)." |
+
+#### Student accounts (D101)
+
+The Students Admin has the System Admin's user screens for **student accounts only**: the same pages and view models, switched by `AccountsScope.students` (data source paths, texts and routes; the admin screens stay `AccountsScope.admin`). Differences from section 8.6: the create form has no role picker (the account is always a Student: the request has no `role` key) and no department picker (`GET /departments` is closed to the Students Admin), the page has no roles section and no access report link, and there is no announcements panel. The temporary password rules are the same: shown once in `OneTimeSecretDialog` (72 hours, must be changed at first sign-in), then cleared, never kept in a provider. None of these pages links to course content, submissions or grades.
+
+| Screen | User action | API call | Success | Possible errors |
+|---|---|---|---|---|
+| Student accounts | Search, page | `GET /api/students-admin/students/accounts?q=&page=&pageSize=` | Paged list (name, email, university id, status) of student accounts only | `400`: bad paging or search text |
+| Student accounts | Create `{ email, fullName, universityId?, departmentId? }` | `POST /api/students-admin/students/accounts` | `201 { user, temporaryPassword, temporaryPasswordExpiresAt }`: the dialog shows the password once | `400`: field errors. `409`: "This email or university id is already used." |
+| Student account | Edit name or university id, activate or deactivate | `PATCH /api/students-admin/students/accounts/{id}` | `200`: the page updates (deactivating ends all sessions) | `400`: empty or invalid body. `404 student_account.not_found`: not a student account (also staff, admins and yourself) |
+| Student account | Reset temporary password | `POST /api/students-admin/students/accounts/{id}/temporary-password` (confirm dialog, no body) | `200 { userId, temporaryPassword, temporaryPasswordExpiresAt }`: shown once; all sessions of that student end | `409 user.inactive`: "This user is deactivated. Activate the user first." `404 student_account.not_found` |
+| Student account | Force logout | `POST /api/students-admin/students/accounts/{id}/sessions/revoke` | `200 { revokedCount }`: "N sessions ended." | `404 student_account.not_found` |
 
 ### 8.6 System Admin
 
@@ -766,7 +783,7 @@ flowchart TD
     A["User taps Choose file"] --> B["file_picker 13<br/>FilePicker.pickFile(type: custom); bytes read with readAsBytes() at upload"]
     B --> C{"Client checks (UX only)<br/>bytes read? size at most 25 MB?<br/>extension in allow-list?"}
     C -- "fail" --> C1["Field error under the picker<br/>no request is sent"]
-    C -- "pass" --> D["Build FormData<br/>text fields FIRST (materials: title, visibleFrom)<br/>file part LAST"]
+    C -- "pass" --> D["Build FormData<br/>text fields FIRST (materials: title, visibleFrom, hidden, week)<br/>file part LAST"]
     D --> E["POST multipart with X-XSRF-TOKEN<br/>progress bar from onSendProgress<br/>submit button disabled"]
     E --> F{"Server checks<br/>size, extension, magic bytes,<br/>double extension, text validity"}
     F -- "201" --> G["Show the receipt"]
@@ -925,7 +942,7 @@ Test names are planned and follow the phases in `DEVELOPMENT_PLAN.md`. "F11 swee
 | No third-party network calls, no CDN | `web/index.html`, `pubspec.yaml` (no analytics, no `google_fonts`), `assets/fonts/` | F11 sweep. DevTools check: every request goes to our own host |
 | Generic error messages, never raw server text | `core/error/failure_messages.dart`, `core/network/problem_details.dart` | F2 test: every status gives a `Failure` and a fixed message. No raw text in the output |
 | Login failure is always generic | `features/auth/presentation/viewmodels/login_view_model.dart`, `core/error/failure_messages.dart` | F4 login ViewModel test: `401` gives "Invalid email or password." |
-| Role-gated UI (UX only, the server decides) | `core/routing/role_guard.dart`, `core/ui/widgets/app_scaffold.dart`, feature pages | Routing test (6 roles by every prefix). Widget tests: a TA has no Publish button, a Lecturer does. A CD has no materials or upload links. Students Admin has no content links. System Admin has no grade values |
+| Role-gated UI (UX only, the server decides) | `core/routing/role_guard.dart`, `core/ui/widgets/app_scaffold.dart`, feature pages | Routing test (6 roles by every prefix). Widget tests: a TA has no Publish button, a Lecturer has only "Publish all drafts", disabled with a reason while a submission has no grade. A CD has no Weeks tab, materials or upload links. Students Admin has no content links. System Admin has no grade values |
 | Idle timeout (warning at 25 min, sign-out at 30, no pings) | `core/auth/idle_timer.dart`, `core/config/app_config.dart` | F4 test with a fake clock |
 | Must-change gate in the UI | `core/routing/role_guard.dart`, `core/network/error_interceptor.dart` | F4 test: must-change forces `/change-password` on every route. `403 password.change_required` calls `refresh()` |
 | One-time password is not kept | `core/ui/widgets/one_time_secret_dialog.dart`, `features/admin/presentation/viewmodels/` | F9 test: no provider state holds the secret after the dialog closes |
@@ -957,8 +974,8 @@ lib/
     auth                     login, logout, current user, password change
     account                  my sessions list and revoke
     announcements            global announcements and offering announcements
-    courses                  offering lists, materials
-    assignments              assignment list, create, edit
+    courses                  offering lists, weeks grid and week page, materials
+    assignments              week assignment list, detail, create, edit
     submissions              student submit, staff list and download
     grades                   draft, publish, CD edit, my grades
     director                 create course and offering, offering staff

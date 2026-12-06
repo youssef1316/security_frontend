@@ -11,7 +11,6 @@ import '../../../../core/auth/session_state.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/failure_messages.dart';
 import '../../../../core/routing/role_scaffold.dart';
-import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/widgets/async_value_view.dart';
 import '../../../../core/ui/widgets/confirm_dialog.dart';
 import '../../../../core/ui/widgets/error_text.dart';
@@ -19,9 +18,12 @@ import '../../../../core/ui/widgets/one_time_secret_dialog.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../security/security_links.dart';
 import '../../admin_strings.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/entities/admin_user.dart';
+import '../accounts_scope_ui.dart';
 import '../viewmodels/user_account_view_model.dart';
 import '../viewmodels/user_detail_view_model.dart';
+import '../widgets/assign_course_director_dialog.dart';
 import '../widgets/user_chips.dart';
 import '../widgets/user_profile_section.dart';
 
@@ -29,29 +31,40 @@ import '../widgets/user_profile_section.dart';
 /// user. The user is found in the users list (there is no "get one user"
 /// route). The page shows no course content and no grade values.
 class UserDetailPage extends ConsumerWidget {
-  const UserDetailPage({super.key, required this.userId});
+  const UserDetailPage({
+    super.key,
+    required this.userId,
+    this.scope = AccountsScope.admin,
+  });
 
   final String userId;
 
+  /// The System Admin sees every account, roles and the access report; the
+  /// Students Admin sees a student account without roles and without the
+  /// access report.
+  final AccountsScope scope;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = userDetailViewModelProvider(userId);
+    final provider = userDetailViewModelProvider(userId, scope: scope);
     final user = ref.watch(provider);
     return RoleScaffold(
-      title: AdminStrings.userTitle,
+      title: scope.detailTitle,
       body: user.hasError && user.error is NotFoundFailure
-          ? const _UserNotFound()
+          ? _UserNotFound(scope: scope)
           : AsyncValueView<AdminUser>(
               value: user,
               onRetry: () => ref.invalidate(provider),
-              data: (data) => _Content(user: data),
+              data: (data) => _Content(user: data, scope: scope),
             ),
     );
   }
 }
 
 class _UserNotFound extends StatelessWidget {
-  const _UserNotFound();
+  const _UserNotFound({required this.scope});
+
+  final AccountsScope scope;
 
   @override
   Widget build(BuildContext context) {
@@ -64,8 +77,8 @@ class _UserNotFound extends StatelessWidget {
             const ErrorText(notFoundMessage),
             const SizedBox(height: 16),
             OutlinedButton(
-              onPressed: () => context.go(Routes.users),
-              child: const Text(AdminStrings.backToUsers),
+              onPressed: () => context.go(scope.listRoute),
+              child: Text(scope.backLabel),
             ),
           ],
         ),
@@ -75,14 +88,15 @@ class _UserNotFound extends StatelessWidget {
 }
 
 class _Content extends ConsumerWidget {
-  const _Content({required this.user});
+  const _Content({required this.user, required this.scope});
 
   final AdminUser user;
+  final AccountsScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final account = userAccountViewModelProvider(user.id);
+    final account = userAccountViewModelProvider(user.id, scope: scope);
     final error = ref.watch(account.select((s) => s.errorMessage));
     ref.listen(account.select((s) => s.finished), (previous, next) {
       final notice = ref.read(account).notice;
@@ -100,9 +114,9 @@ class _Content extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: () => context.go(Routes.users),
+            onPressed: () => context.go(scope.listRoute),
             icon: const Icon(Icons.arrow_back),
-            label: const Text(AdminStrings.backToUsers),
+            label: Text(scope.backLabel),
           ),
         ),
         Semantics(
@@ -119,14 +133,15 @@ class _Content extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         UserStatusChips(user: user),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () => context.go(accessReportLinkFor(user.id)),
-            icon: const Icon(Icons.fact_check_outlined),
-            label: const Text(AdminStrings.viewAccessReport),
+        if (scope.hasAccessReport)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.go(accessReportLinkFor(user.id)),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text(AdminStrings.viewAccessReport),
+            ),
           ),
-        ),
         if (error != null) ...[const SizedBox(height: 12), ErrorText(error)],
         const SizedBox(height: 16),
         _Section(
@@ -136,12 +151,15 @@ class _Content extends ConsumerWidget {
               'profile|${user.fullName}|${user.universityId}|${user.departmentId}',
             ),
             user: user,
+            scope: scope,
           ),
         ),
         const SizedBox(height: 16),
-        _StatusSection(user: user),
-        const SizedBox(height: 16),
-        _RolesSection(user: user),
+        _StatusSection(user: user, scope: scope),
+        if (scope.canManageRoles) ...[
+          const SizedBox(height: 16),
+          _RolesSection(user: user, scope: scope),
+        ],
       ],
     );
   }
@@ -185,13 +203,14 @@ bool _isSelf(WidgetRef ref, AdminUser user) {
 }
 
 class _StatusSection extends ConsumerWidget {
-  const _StatusSection({required this.user});
+  const _StatusSection({required this.user, required this.scope});
 
   final AdminUser user;
+  final AccountsScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final account = userAccountViewModelProvider(user.id);
+    final account = userAccountViewModelProvider(user.id, scope: scope);
     final busy = ref.watch(account.select((s) => s.busy));
     final self = _isSelf(ref, user);
     return _Section(
@@ -227,6 +246,16 @@ class _StatusSection extends ConsumerWidget {
                 icon: const Icon(Icons.logout),
                 label: const Text(AdminStrings.forceLogout),
               ),
+              // Hidden for your own account (the server says 409 too).
+              if (scope.canDeleteAccounts && !self)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  onPressed: busy ? null : () => _delete(context, ref),
+                  icon: const Icon(Icons.delete_outline),
+                  label: const Text(AdminStrings.deleteAccount),
+                ),
             ],
           ),
           if (self) ...[
@@ -258,7 +287,7 @@ class _StatusSection extends ConsumerWidget {
     );
     if (!confirmed || !context.mounted) return;
     await ref
-        .read(userAccountViewModelProvider(user.id).notifier)
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
         .setActive(!deactivating);
   }
 
@@ -274,7 +303,7 @@ class _StatusSection extends ConsumerWidget {
     // The password is only the result of this call. It goes straight into the
     // one-time dialog and is not kept anywhere.
     final issued = await ref
-        .read(userAccountViewModelProvider(user.id).notifier)
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
         .resetPassword();
     if (issued == null || !context.mounted) return;
     await showOneTimeSecretDialog(
@@ -284,6 +313,22 @@ class _StatusSection extends ConsumerWidget {
       explanation: AdminStrings.temporaryPasswordExplanation,
       expiresAt: issued.expiresAt,
     );
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: AdminStrings.deleteTitle,
+      message: AdminStrings.deleteMessage(user.fullName),
+      confirmLabel: AdminStrings.deleteConfirm,
+      destructive: true,
+    );
+    if (!confirmed || !context.mounted) return;
+    final deleted = await ref
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
+        .deleteAccount();
+    // The user is gone: back to the list (it loads again).
+    if (deleted && context.mounted) context.go(scope.listRoute);
   }
 
   Future<void> _forceLogout(BuildContext context, WidgetRef ref) async {
@@ -296,21 +341,22 @@ class _StatusSection extends ConsumerWidget {
     );
     if (!confirmed || !context.mounted) return;
     await ref
-        .read(userAccountViewModelProvider(user.id).notifier)
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
         .forceLogout();
   }
 }
 
 class _RolesSection extends ConsumerWidget {
-  const _RolesSection({required this.user});
+  const _RolesSection({required this.user, required this.scope});
 
   final AdminUser user;
+  final AccountsScope scope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final busy = ref.watch(
-      userAccountViewModelProvider(user.id).select((s) => s.busy),
+      userAccountViewModelProvider(user.id, scope: scope).select((s) => s.busy),
     );
     final held = user.privilegedGlobalRoles;
     final missing = user.assignableMissing;
@@ -373,6 +419,11 @@ class _RolesSection extends ConsumerWidget {
   }
 
   Future<void> _assign(BuildContext context, WidgetRef ref, Role role) async {
+    if (role == Role.courseDirector) {
+      // A department is required: the dialog asks for it and sends it.
+      await showAssignCourseDirectorDialog(context, user: user, scope: scope);
+      return;
+    }
     final confirmed = await showConfirmDialog(
       context,
       title: AdminStrings.assignTitle,
@@ -381,7 +432,7 @@ class _RolesSection extends ConsumerWidget {
     );
     if (!confirmed || !context.mounted) return;
     await ref
-        .read(userAccountViewModelProvider(user.id).notifier)
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
         .assignRole(role);
   }
 
@@ -389,13 +440,15 @@ class _RolesSection extends ConsumerWidget {
     final confirmed = await showConfirmDialog(
       context,
       title: AdminStrings.removeTitle,
-      message: AdminStrings.removeRoleMessage(user.fullName, role.label),
+      message: role == Role.lecturer
+          ? AdminStrings.removeLecturerMessage(user.fullName)
+          : AdminStrings.removeRoleMessage(user.fullName, role.label),
       confirmLabel: AdminStrings.remove,
       destructive: true,
     );
     if (!confirmed || !context.mounted) return;
     await ref
-        .read(userAccountViewModelProvider(user.id).notifier)
+        .read(userAccountViewModelProvider(user.id, scope: scope).notifier)
         .revokeRole(role);
   }
 }

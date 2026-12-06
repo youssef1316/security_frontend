@@ -54,6 +54,13 @@ Failure mapDioException(DioException e) {
       return NotFoundFailure(code: code);
     case 409:
       return ConflictFailure(code: code);
+    case 422:
+      // A business rule refused the request (for example
+      // `course_director.no_department`, `assignment.weight_exceeds_total`).
+      // The `code` picks a fixed message. Without a ProblemDetails body it is
+      // not a rule answer, so it ends as a server failure.
+      if (problem == null) return ServerFailure(_correlationId(e, null));
+      return ValidationFailure(problem.errors, code: code);
     case 413:
       return const ValidationFailure({
         'file': ['File is too large (max 25 MB).'],

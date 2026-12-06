@@ -67,14 +67,25 @@ void main() {
 
   group('Routes', () {
     test('builders encode ids as one segment', () {
-      expect(Routes.offeringMaterials('a/b'), '/offerings/a%2Fb/materials');
+      expect(Routes.offeringWeeks('a/b'), '/offerings/a%2Fb/weeks');
       expect(
         Routes.assignmentSubmissions('o 1', 'a1'),
         '/offerings/o%201/assignments/a1/submissions',
       );
       expect(Routes.user('x'), '/admin/users/x');
-      expect(() => Routes.offeringMaterials('..'), throwsArgumentError);
-      expect(() => Routes.offeringMaterials(''), throwsArgumentError);
+      expect(() => Routes.offeringWeeks('..'), throwsArgumentError);
+      expect(() => Routes.offeringWeeks(''), throwsArgumentError);
+      expect(Routes.offeringWeek('o1', 3), '/offerings/o1/weeks/3');
+      expect(Routes.offeringWeek('o1', null), '/offerings/o1/weeks/general');
+    });
+
+    test('parseWeek reads a week number or general, nothing else', () {
+      expect(Routes.parseWeek('1'), 1);
+      expect(Routes.parseWeek('12'), 12);
+      expect(Routes.parseWeek('general'), isNull);
+      for (final bad in ['0', '-1', '01', 'x', '', '1.5']) {
+        expect(() => Routes.parseWeek(bad), throwsFormatException, reason: bad);
+      }
     });
 
     test('there is no /activate route', () {
@@ -84,9 +95,12 @@ void main() {
 
     test('builders produce known routes', () {
       for (final path in [
-        Routes.offeringMaterials('o1'),
+        Routes.offeringWeeks('o1'),
+        Routes.offeringWeek('o1', 1),
+        Routes.offeringWeek('o1', null),
         Routes.offeringAssignments('o1'),
         Routes.offeringAnnouncements('o1'),
+        Routes.offeringGradebook('o1'),
         Routes.assignment('o1', 'a1'),
         Routes.assignmentSubmissions('o1', 'a1'),
         Routes.offeringStaff('o1'),

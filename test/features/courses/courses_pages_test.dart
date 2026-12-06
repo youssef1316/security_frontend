@@ -9,7 +9,6 @@ import 'package:frontend/core/error/failure.dart';
 import 'package:frontend/core/utils/date_format.dart';
 import 'package:frontend/features/courses/courses_providers.dart';
 import 'package:frontend/features/courses/presentation/viewmodels/offering_summary_provider.dart';
-import 'package:frontend/features/courses/presentation/widgets/hash_text.dart';
 
 import '../../support/fakes.dart';
 import '../../support/harness.dart';
@@ -60,13 +59,13 @@ void main() {
       expect(find.text('Latest announcements'), findsOneWidget);
     });
 
-    testWidgets('opening a course shows its materials', (tester) async {
+    testWidgets('opening a course shows its weeks', (tester) async {
       final app = StudentApp(
         offerings: FakeOfferingRepository(student: [offering('o1')]),
       );
       await app.pump(tester, '/student/courses');
       await tapVisible(tester, find.text('Open'));
-      expect(app.location, '/offerings/o1/materials');
+      expect(app.location, '/offerings/o1/weeks');
       expect(find.text('CS101 · Intro to Security'), findsOneWidget);
     });
 
@@ -111,29 +110,24 @@ void main() {
           student: [offering('o1', readOnly: true)],
         ),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('CS101 · Intro to Security'), findsOneWidget);
       expect(find.text('2026/27 · Autumn'), findsOneWidget);
       expect(find.text('Read-only'), findsOneWidget);
-      expect(find.byType(Tab), findsNWidgets(3));
+      expect(find.byType(Tab), findsNWidgets(2));
       expect(tabIndex(tester), 0);
 
       Finder tab(String label) =>
           find.descendant(of: find.byType(TabBar), matching: find.text(label));
-      await tester.tap(tab('Assignments'));
-      await tester.pumpAndSettle();
-      expect(app.location, '/offerings/o1/assignments');
-      expect(tabIndex(tester), 1);
-      expect(find.text('CS101 · Intro to Security'), findsOneWidget);
-
       await tester.tap(tab('Announcements'));
       await tester.pumpAndSettle();
       expect(app.location, '/offerings/o1/announcements');
-      expect(tabIndex(tester), 2);
+      expect(tabIndex(tester), 1);
+      expect(find.text('CS101 · Intro to Security'), findsOneWidget);
 
-      await tester.tap(tab('Materials'));
+      await tester.tap(tab('Weeks'));
       await tester.pumpAndSettle();
-      expect(app.location, '/offerings/o1/materials');
+      expect(app.location, '/offerings/o1/weeks');
       expect(tabIndex(tester), 0);
     });
 
@@ -143,20 +137,20 @@ void main() {
       final app = StudentApp(
         offerings: FakeOfferingRepository(student: [offering('o1')]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
-      // Focus the "Assignments" tab, then press Enter.
+      await app.pump(tester, '/offerings/o1/weeks/general');
+      // Focus the "Announcements" tab, then press Enter.
       Focus.of(
         tester.element(
           find.descendant(
             of: find.byType(TabBar),
-            matching: find.text('Assignments'),
+            matching: find.text('Announcements'),
           ),
         ),
       ).requestFocus();
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pumpAndSettle();
-      expect(app.location, '/offerings/o1/assignments');
+      expect(app.location, '/offerings/o1/announcements');
     });
 
     testWidgets('an offering that is not in the list is "not found"', (
@@ -165,7 +159,7 @@ void main() {
       final app = StudentApp(
         offerings: FakeOfferingRepository(student: [offering('other')]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text(notFound), findsOneWidget);
       expect(find.text('Back to my courses'), findsOneWidget);
       expect(find.byType(Tab), findsNothing);
@@ -177,7 +171,7 @@ void main() {
       final app = StudentApp(
         offerings: FakeOfferingRepository(failure: const NetworkFailure()),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(
         find.text(
           'Cannot reach the server. Check your connection and try again.',
@@ -249,7 +243,7 @@ void main() {
   });
 
   group('MaterialsPage', () {
-    testWidgets('shows title, type, size, date and a shortened SHA-256', (
+    testWidgets('shows title, type, size, date, and no SHA-256', (
       tester,
     ) async {
       final m = material('m1');
@@ -257,17 +251,16 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([m]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('Lecture 1'), findsOneWidget);
       expect(find.text('application/pdf'), findsOneWidget);
       expect(find.text('2 KB'), findsOneWidget);
       expect(find.text(formatDate(m.createdAt)), findsOneWidget);
-      // 12 characters, selectable, with the full value in a tooltip.
-      expect(find.text('abcdef012345'), findsOneWidget);
+      // Students are not shown the hash.
+      expect(find.text('SHA-256'), findsNothing);
+      expect(find.text('abcdef012345'), findsNothing);
       expect(find.text(m.sha256), findsNothing);
-      expect(shortHash(m.sha256), 'abcdef012345');
-      expect(find.byType(SelectableText), findsOneWidget);
-      expect(find.byTooltip(m.sha256), findsOneWidget);
+      expect(find.byType(SelectableText), findsNothing);
       expect(
         find.text('If the download does not start, reload the list.'),
         findsOneWidget,
@@ -284,7 +277,7 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([material('m1'), material('m 2')]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('Download').first);
       expect(app.downloads, ['/api/offerings/o1/materials/m1/download']);
       await tapVisible(tester, find.text('Download').last);
@@ -298,14 +291,14 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([material('m1', title: '<b>x</b>')]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('<b>x</b>'), findsOneWidget);
 
       final empty = StudentApp(
         offerings: FakeOfferingRepository(student: [offering('o1')]),
       );
-      await empty.pump(tester, '/offerings/o1/materials');
-      expect(find.text('There are no materials yet.'), findsOneWidget);
+      await empty.pump(tester, '/offerings/o1/weeks/general');
+      expect(find.text('No materials in this week.'), findsOneWidget);
     });
 
     testWidgets('a staff user sees the same list through the staff lookup', (
@@ -320,7 +313,7 @@ void main() {
         ),
         materials: FakeMaterialRepository([material('m1')]),
       );
-      await app.pump(tester, '/offerings/o1/materials');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('CS101 · Intro to Security'), findsOneWidget);
       expect(find.text('Lecture 1'), findsOneWidget);
     });
@@ -340,9 +333,9 @@ void main() {
         );
         await app.pump(tester, '/student/courses', width: width);
         expect(tester.takeException(), isNull);
-        await app.pump(tester, '/offerings/o1/materials', width: width);
+        await app.pump(tester, '/offerings/o1/weeks/general', width: width);
         expect(tester.takeException(), isNull);
-        expect(find.byType(Tab), findsNWidgets(3));
+        expect(find.byType(Tab), findsNWidgets(2));
       });
     }
   });

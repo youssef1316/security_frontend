@@ -4,6 +4,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../core/error/failure.dart';
 import '../../../../core/error/failure_messages.dart';
 import '../../../../core/error/result.dart';
+import '../../../announcements/presentation/viewmodels/offering_announcements_view_model.dart';
 import '../../../submissions/presentation/viewmodels/assignment_submissions_view_model.dart';
 import '../../grades_providers.dart';
 import '../../grades_strings.dart';
@@ -32,36 +33,15 @@ abstract class GradePublishState with _$GradePublishState {
   }) = _GradePublishState;
 }
 
-/// Publishes grades of one assignment (Lecturer only): one row, or every
-/// draft. Only a Lecturer's page uses it, and the server checks the role.
+/// Publishes every draft grade of one assignment (Lecturer only). There is no
+/// single-grade publish. Only a Lecturer's page uses it, and the server checks
+/// the role. A publish also makes the server post a course-wide announcement,
+/// so the offering's announcements reload.
 @riverpod
 class GradePublishViewModel extends _$GradePublishViewModel {
   @override
   GradePublishState build(String offeringId, String assignmentId) =>
       const GradePublishState();
-
-  /// `POST .../submissions/{submissionId}/grade/publish`. A second call while
-  /// a publish runs is ignored.
-  Future<void> publishOne(String submissionId) async {
-    if (state.busy) return;
-    state = state.copyWith(busy: true);
-    final link = ref.keepAlive();
-    try {
-      final result = await ref.read(publishGradeProvider)(
-        offeringId,
-        submissionId,
-      );
-      if (!ref.mounted) return;
-      switch (result) {
-        case Ok():
-          _done(GradesStrings.gradePublished);
-        case Err(:final failure):
-          _failed(failure);
-      }
-    } finally {
-      link.close();
-    }
-  }
 
   /// `POST .../assignments/{assignmentId}/grades/publish`. A second call while
   /// a publish runs is ignored.
@@ -96,6 +76,7 @@ class GradePublishViewModel extends _$GradePublishViewModel {
       publishedCount: publishedCount,
     );
     reloadSubmissions(ref, offeringId, assignmentId);
+    ref.invalidate(offeringAnnouncementsViewModelProvider(offeringId));
   }
 
   void _failed(Failure failure) {

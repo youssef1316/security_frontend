@@ -1,41 +1,29 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../core/error/result.dart';
-import '../../../../core/network/paged.dart';
 import '../../courses_providers.dart';
+import '../../domain/bounded_paging.dart';
 import '../../domain/entities/course_material.dart';
 
 part 'materials_view_model.g.dart';
 
-/// The page size of the materials list.
-const int materialsPageSize = 20;
-
-/// The materials of one offering, newest first, one page at a time.
+/// All the materials of one offering, newest first. The list is grouped by
+/// week on the page, so every page is read (a bounded scan of at most
+/// [boundedMaxPages] pages of [boundedPageSize]).
 @riverpod
 class MaterialsViewModel extends _$MaterialsViewModel {
-  int _request = 0;
-
   @override
-  Future<Paged<CourseMaterial>> build(String offeringId) => _load(1);
-
-  Future<Paged<CourseMaterial>> _load(int page) async {
-    final result = await ref.read(listMaterialsProvider)(
-      offeringId,
-      page: page,
-      pageSize: materialsPageSize,
+  Future<List<CourseMaterial>> build(String offeringId) async {
+    final result = await scanPages<CourseMaterial>(
+      (page, size) => ref.read(listMaterialsProvider)(
+        offeringId,
+        page: page,
+        pageSize: size,
+      ),
     );
     return switch (result) {
-      Ok(:final value) => value,
+      Ok(:final value) => List<CourseMaterial>.unmodifiable(value),
       Err(:final failure) => throw failure,
     };
-  }
-
-  Future<void> goToPage(int page) async {
-    if (page < 1) return;
-    final request = ++_request;
-    state = const AsyncLoading<Paged<CourseMaterial>>();
-    final next = await AsyncValue.guard(() => _load(page));
-    if (!ref.mounted || request != _request) return;
-    state = next;
   }
 }

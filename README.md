@@ -111,8 +111,9 @@ throw-away demo account only.
   The token is kept in memory only.
 - Nothing is stored in the browser: no `localStorage`, `sessionStorage`,
   IndexedDB or cookies written by the app. Reloading starts from `GET /api/me`.
-- No CDN and no third-party request: CanvasKit and the Roboto font are bundled,
-  there are no inline scripts, and the CSP blocks everything else.
+- No CDN and no third-party request: CanvasKit and the fonts (Atkinson
+  Hyperlegible) are bundled, there are no inline scripts, and the CSP blocks
+  everything else.
 - Everything in the build is public. There are no secrets, keys or test
   credentials in the code or in `--dart-define`.
 - The client hides what a role cannot do, but the server is the real

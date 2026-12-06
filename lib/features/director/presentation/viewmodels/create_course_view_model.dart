@@ -22,7 +22,6 @@ abstract class CreateCourseState with _$CreateCourseState {
     String? titleError,
     String? creditsError,
     String? descriptionError,
-    String? departmentError,
     String? programmeError,
 
     /// A general message (403, 429, network, server).
@@ -48,7 +47,6 @@ class CreateCourseViewModel extends _$CreateCourseViewModel {
     required String title,
     required String creditsText,
     required String description,
-    required String? departmentId,
     required String? programmeId,
   }) async {
     if (state.submitting) return;
@@ -64,21 +62,15 @@ class CreateCourseViewModel extends _$CreateCourseViewModel {
       cleanDescription,
       courseDescriptionMaxLength,
     );
-    final departmentError = departmentId == null
-        ? DirectorStrings.departmentRequired
-        : null;
     if (codeError != null ||
         titleError != null ||
         creditsError != null ||
-        descriptionError != null ||
-        departmentError != null ||
-        departmentId == null) {
+        descriptionError != null) {
       state = CreateCourseState(
         codeError: codeError,
         titleError: titleError,
         creditsError: creditsError,
         descriptionError: descriptionError,
-        departmentError: departmentError,
       );
       return;
     }
@@ -87,7 +79,6 @@ class CreateCourseViewModel extends _$CreateCourseViewModel {
       title: cleanTitle,
       credits: int.parse(creditsText.trim()),
       description: cleanDescription.isEmpty ? null : cleanDescription,
-      departmentId: departmentId,
       programmeId: programmeId,
     );
     state = const CreateCourseState(submitting: true);
@@ -114,14 +105,12 @@ class CreateCourseViewModel extends _$CreateCourseViewModel {
     String? title;
     String? credits;
     String? description;
-    String? department;
     String? programme;
     if (failure is ValidationFailure) {
       code = messageFor(failure, 'code');
       title = messageFor(failure, 'title');
       credits = messageFor(failure, 'credits');
       description = messageFor(failure, 'description');
-      department = messageFor(failure, 'departmentId');
       programme = messageFor(failure, 'programmeId');
     }
     final hasField =
@@ -129,14 +118,12 @@ class CreateCourseViewModel extends _$CreateCourseViewModel {
         title != null ||
         credits != null ||
         description != null ||
-        department != null ||
         programme != null;
     return CreateCourseState(
       codeError: code,
       titleError: title,
       creditsError: credits,
       descriptionError: description,
-      departmentError: department,
       programmeError: programme,
       errorMessage: hasField ? null : failure.userMessage,
     );

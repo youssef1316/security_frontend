@@ -10,9 +10,11 @@ import '../../../../core/ui/widgets/paged_table.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../announcements/presentation/widgets/latest_announcements_panel.dart';
+import '../../../assignments/assignments_strings.dart';
 import '../../courses_strings.dart';
 import '../../domain/entities/offering_summary.dart';
 import '../viewmodels/my_courses_view_model.dart';
+import '../widgets/offering_weeks_panel.dart';
 
 /// `/student/courses`: the Student landing page. The newest global
 /// announcements, then the student's offerings.
@@ -46,8 +48,7 @@ class MyCoursesPage extends ConsumerWidget {
               page: page,
               onPageChanged: (p) =>
                   ref.read(myCoursesViewModelProvider.notifier).goToPage(p),
-              onRowTap: (o) =>
-                  context.go(Routes.offeringMaterials(o.offeringId)),
+              onRowTap: (o) => context.go(Routes.offeringWeeks(o.offeringId)),
               columns: [
                 PagedColumn('Code', (o) => Text(o.courseCode)),
                 PagedColumn(
@@ -67,16 +68,35 @@ class MyCoursesPage extends ConsumerWidget {
                   ),
                 ),
                 PagedColumn(
-                  'Enrolment',
-                  (o) => o.readOnly
-                      ? const StatusChip(CoursesStrings.readOnly)
-                      : const Text(CoursesStrings.active),
+                  CoursesStrings.passingGradeLabel,
+                  (o) => Text(
+                    CoursesStrings.passingGradeValue(
+                      formatMark(o.passingGrade),
+                    ),
+                  ),
+                  numeric: true,
+                ),
+                PagedColumn(
+                  CoursesStrings.enrolmentLabel,
+                  (o) => Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      StatusChip(
+                        enrolmentStatusLabel(o),
+                        tone: o.isCompleted
+                            ? StatusTone.success
+                            : StatusTone.neutral,
+                      ),
+                      if (o.readOnly) const StatusChip(CoursesStrings.readOnly),
+                    ],
+                  ),
                 ),
               ],
               rowActions: (o) => [
                 TextButton(
                   onPressed: () =>
-                      context.go(Routes.offeringMaterials(o.offeringId)),
+                      context.go(Routes.offeringWeeks(o.offeringId)),
                   child: const Text(CoursesStrings.open),
                 ),
               ],

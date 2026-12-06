@@ -7,7 +7,8 @@ import 'role_assignment_dto.dart';
 part 'me_dto.freezed.dart';
 part 'me_dto.g.dart';
 
-/// `GET /api/me` and the `user` of the login response.
+/// `GET /api/me` and the `user` of the login response. `departmentId` and
+/// `departmentName` are the user's own department (null when there is none).
 @freezed
 abstract class MeDto with _$MeDto {
   const MeDto._();
@@ -18,6 +19,8 @@ abstract class MeDto with _$MeDto {
     required String fullName,
     @Default(<RoleAssignmentDto>[]) List<RoleAssignmentDto> roles,
     @Default(false) bool mustChangePassword,
+    String? departmentId,
+    String? departmentName,
   }) = _MeDto;
 
   factory MeDto.fromJson(Map<String, dynamic> json) => _$MeDtoFromJson(json);
@@ -47,6 +50,8 @@ abstract class MeDto with _$MeDto {
       globalRoles: global,
       offeringRoles: List.unmodifiable(offering),
       mustChangePassword: mustChangePassword,
+      departmentId: departmentId,
+      departmentName: departmentName,
     );
   }
 }

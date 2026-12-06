@@ -33,6 +33,16 @@ const Map<String, String> codeMessages = {
   'grade.already_published': 'This grade is already published.',
   'grade.not_published': 'Only published grades can be edited.',
   'grade.if_match_required': 'Reload and try again.',
+  'grade.ungraded_submissions':
+      'Some submissions have no grade yet. Grade every submission, then '
+      'publish all.',
+  // Course Director
+  'course_director.no_department':
+      'You have no department, so you cannot create a course. Ask a System '
+      'Admin to set your department.',
+  // Assignments
+  'assignment.weight_exceeds_total':
+      'The graded weights of this offering would be more than 100%.',
   // Staff and enrolments
   'staff.self_grading':
       'This person is a student of this offering and cannot also be staff.',
@@ -48,6 +58,7 @@ const Map<String, String> codeMessages = {
       'You cannot reset your own temporary password. Ask another System '
       'Admin, or change it on your account page.',
   'user.inactive': 'This user is deactivated. Activate the user first.',
+  'user.delete_self': 'You cannot delete your own account.',
   // Reports
   'report.too_large':
       'The report is too large. Choose a shorter date range or a filter.',

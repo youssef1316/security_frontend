@@ -37,7 +37,7 @@ class AssignmentSubmissionsPage extends ConsumerWidget {
     final director = ref.watch(offeringDirectorProvider(offeringId));
     return OfferingShell(
       offeringId: offeringId,
-      tab: director ? OfferingTab.directorAssignments : OfferingTab.assignments,
+      tab: director ? OfferingTab.directorAssignments : OfferingTab.weeks,
       builder: (context, offering) =>
           _Submissions(offering: offering, assignmentId: assignmentId),
     );

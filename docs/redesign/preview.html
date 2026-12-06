@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redesign Preview</title>
+<!-- Preview only. The real app bundles these fonts locally (CSP). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --font: "Atkinson Hyperlegible Next", system-ui, sans-serif; --mono: "Atkinson Hyperlegible Mono", ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--font); background: #fafafa; color: #1a1a1a; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .lede { color: #555; margin: 0 0 20px; max-width: 70ch; line-height: 1.5; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; position: sticky; top: 0; background: #fafafa; padding: 12px 0; z-index: 5; border-bottom: 1px solid #e5e5e5; }
+  .tabs button { font: 600 15px var(--font); padding: 10px 16px; border: 1px solid #bbb; background: #fff; border-radius: 6px; cursor: pointer; min-height: 44px; }
+  .tabs button[aria-selected="true"] { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .panel[hidden] { display: none; }
+  .both { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 900px) { .both { grid-template-columns: 1fr; } }
+  section.proposal { margin-top: 28px; }
+  .proposal > h2 { font-size: 24px; margin: 0 0 6px; }
+  .proposal > p { margin: 0 0 16px; color: #444; line-height: 1.5; max-width: 75ch; }
+  h3 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: #666; margin: 28px 0 10px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sw { width: 112px; border: 1px solid #ddd; border-radius: 6px; overflow: hidden; background: #fff; font-size: 12px; }
+  .sw i { display: block; height: 48px; }
+  .sw span { display: block; padding: 6px 8px; line-height: 1.35; }
+  .sw b { display: block; }
+  .screen { border: 1px solid #cfcfcf; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 20px rgba(0,0,0,.06); background: #fff; }
+  .chrome { height: 28px; background: #e9e9e9; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 12px; color: #666; }
+  .chrome i { width: 10px; height: 10px; border-radius: 50%; background: #c7c7c7; }
+  .note { font-size: 13px; color: #666; margin: 8px 0 0; }
+  .label { font-size: 13px; color: #555; margin: 4px 0 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .scroll { overflow-x: auto; }
+  .scroll > .screen { min-width: 760px; }
+
+  /* ================= A: REGISTRY ================= */
+  .A { --ink:#18211F; --muted:#4A5653; --outline:#6F7B78; --rule:#9AA6A2; --hair:#D3D9D6; --board:#E8ECE9; --ground:#F6F7F5; --low:#F0F2F0; --sheet:#fff; --hover:#EAF1F1; --petrol:#1F5662; --wash:#D6E6E8; --onwash:#0E3640; --err:#A3261C; --errw:#F9E2DE; --onerrw:#6A140D; --ok:#22663A; --okw:#DDEFE2; --onokw:#123F22; --warn:#8A5700; --warnw:#FBEBCB; --onwarnw:#5A3800; --gw:#E2E7E6; --ongw:#1E2A2D; --well:#D8DEDB; color: var(--ink); }
+  .A .app { display: flex; flex-direction: column; min-height: 520px; background: var(--ground); }
+  .A .bar { background: var(--board); height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; font-weight: 600; font-size: 20px; }
+  .A .bar .sp { flex: 1; }
+  .A .regrule { height: 4px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--board); }
+  .A .body { display: flex; flex: 1; }
+  .A .rail { width: 200px; background: var(--board); border-right: 1px solid var(--hair); padding: 12px 8px; }
+  .A .dest { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 48px; border-radius: 6px; color: var(--muted); font-weight: 500; font-size: 14px; }
+  .A .dest .ic { width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 4px; flex: none; }
+  .A .dest.on { background: var(--petrol); color: #fff; font-weight: 600; }
+  .A .content { flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .A .sec { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 16px; margin-top: 8px; }
+  .A .link { color: var(--petrol); font-weight: 600; font-size: 14px; }
+  .A .card { background: var(--sheet); border: 1px solid var(--hair); border-radius: 6px; padding: 16px; }
+  .A .card h4 { margin: 0 0 4px; font-size: 16px; }
+  .A .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; margin-bottom: 6px; }
+  .A table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--sheet); border: 1px solid var(--hair); border-radius: 6px; overflow: hidden; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .A th { background: var(--low); color: var(--muted); text-align: left; font-weight: 600; height: 48px; padding: 0 16px; }
+  .A td { height: 52px; padding: 0 16px; border-top: 1px solid var(--hair); }
+  .A tr.hov td { background: var(--hover); }
+  .A .pager { text-align: center; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .A .stamp { display: inline-block; border-radius: 4px; padding: 3px 8px; font-size: 12px; font-weight: 600; border: 1px solid; }
+  .A .s-ok { background: var(--okw); color: var(--onokw); border-color: var(--ok); }
+  .A .s-info { background: var(--wash); color: var(--onwash); border-color: var(--petrol); }
+  .A .s-neu { background: var(--gw); color: var(--ongw); border-color: var(--outline); }
+  .A .s-warn { background: var(--warnw); color: var(--onwarnw); border-color: var(--warn); }
+  .A .s-err { background: var(--errw); color: var(--onerrw); border-color: var(--err); }
+  .A .login-ground { background: var(--board); flex: 1; display: grid; place-items: center; padding: 40px 16px; }
+  .A .authpanel { width: 100%; max-width: 440px; background: var(--sheet); border: 1px solid var(--hair); border-radius: 8px; padding: 0 32px 28px; }
+  .A .authpanel .regrule { background: transparent; margin: 0 -32px 28px; border-color: var(--rule); }
+  .A .word { font-size: 24px; font-weight: 600; margin-bottom: 18px; }
+  .A .notice { background: var(--wash); border: 1px solid rgba(31,86,98,.3); color: var(--onwash); border-radius: 6px; padding: 10px 12px; font-size: 14px; margin-bottom: 16px; display: flex; gap: 8px; }
+  .A .field { position: relative; border: 1px solid var(--outline); border-radius: 6px; height: 52px; margin-bottom: 16px; background: #fff; display: flex; align-items: center; padding: 0 14px; color: var(--muted); font-size: 15px; }
+  .A .field.focus { border: 2px solid var(--petrol); color: var(--petrol); }
+  .A .field.err { border-color: var(--err); }
+  .A .errtext { color: var(--err); font-size: 13px; margin: -10px 0 14px; display: flex; gap: 6px; }
+  .A .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border-radius: 6px; font: 600 15px var(--font); border: 1px solid transparent; }
+  .A .btn-fill { background: var(--petrol); color: #fff; }
+  .A .btn-tonal { background: var(--gw); color: var(--ink); }
+  .A .btn-out { border-color: var(--outline); color: var(--petrol); background: #fff; }
+  .A .btn-text { color: var(--petrol); background: transparent; }
+  .A .btn-danger { background: var(--err); color: #fff; }
+  .A .focusring { outline: 2px solid var(--petrol); outline-offset: 2px; }
+  .A .wide { width: 100%; }
+  .A .center { text-align: center; margin-top: 10px; }
+  .A .snack { background: var(--ink); color: #fff; border-radius: 6px; padding: 12px 16px; font-size: 14px; display: inline-flex; gap: 24px; }
+  .A .snack b { color: #9CCFD8; }
+  .A .secret { background: var(--well); border-radius: 6px; padding: 10px 14px; font-family: var(--mono); font-size: 16px; letter-spacing: .04em; }
+
+  /* ================= B: INTAGLIO ================= */
+  .B { --paper:#F2F4F3; --sheet:#fff; --low:#ECF0EF; --cont:#E7ECEB; --highest:#D5DDDC; --ink:#0E1A1C; --ink2:#45565A; --rule:#C8D2D1; --outline:#687A7C; --intaglio:#0A5C61; --wash:#D3EBE8; --onwash:#063F43; --cover:#0F2E31; --oncover:#EEF4F3; --covermuted:#A7BFBD; --coverhover:#213E41; --railind:#CDE8E4; --invprim:#8FD6CE; --err:#A8231B; --errw:#FCE8E6; --onerrw:#6E1510; --okw:#D7EEDC; --onokw:#0D4A22; --warnw:#FBE8C4; --onwarnw:#5A3A00; --foil:#9A5600; --foillight:#F0B657; color: var(--ink); }
+  .B .app { display: flex; min-height: 520px; background: var(--paper); }
+  .B .rail { width: 216px; background: var(--cover); color: var(--covermuted); padding: 14px 10px; flex: none; display: flex; flex-direction: column; gap: 4px; }
+  .B .rail .word { color: var(--oncover); font-weight: 800; font-size: 20px; padding: 4px 8px 12px; }
+  .B .plate { background: var(--sheet); border-radius: 4px; padding: 12px; margin-bottom: 12px; }
+  .B .plate .role { color: var(--ink); font-weight: 700; font-size: 14px; }
+  .B .plate .name { color: var(--ink2); font-size: 12px; margin: 2px 0 8px; }
+  .B .ttrule { height: 5px; border-top: 2px solid var(--intaglio); border-bottom: 1px solid var(--intaglio); }
+  .B .dest { display: flex; align-items: center; gap: 12px; padding: 0 12px; height: 48px; border-radius: 4px; font-size: 14px; font-weight: 500; }
+  .B .dest .ic { width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 4px; flex: none; }
+  .B .dest.on { background: var(--railind); color: var(--cover); font-weight: 700; }
+  .B .dest.hov { background: var(--coverhover); }
+  .B .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .B .bar { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 16px; font-weight: 700; font-size: 20px; background: var(--paper); }
+  .B .bar .sp { flex: 1; }
+  .B .content { flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .B .sec { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 16px; margin-top: 8px; }
+  .B .sec .sp { flex: 1; }
+  .B .link { color: var(--intaglio); font-weight: 600; font-size: 14px; }
+  .B .card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 16px; display: flex; justify-content: space-between; }
+  .B .card .meta { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .B .search { border: 1px solid var(--outline); border-radius: 4px; height: 48px; background: #fff; display: flex; align-items: center; padding: 0 14px; color: var(--ink2); font-size: 14px; }
+  .B table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .B th { background: var(--low); color: var(--ink2); text-align: left; font-weight: 600; height: 48px; padding: 0 14px; }
+  .B td { height: 52px; padding: 0 14px; border-top: 1px solid var(--rule); }
+  .B tr.hov td { background: #F0F5F6; }
+  .B .pager { text-align: center; color: var(--ink2); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .B .stamp { display: inline-flex; align-items: center; gap: 4px; border-radius: 2px; padding: 3px 8px; font-size: 12px; font-weight: 600; border: 1px solid; }
+  .B .s-ok { background: var(--okw); color: var(--onokw); }
+  .B .s-info { background: var(--wash); color: var(--onwash); }
+  .B .s-neu { background: var(--highest); color: var(--ink); }
+  .B .s-warn { background: var(--warnw); color: var(--onwarnw); }
+  .B .s-err { background: var(--errw); color: var(--onerrw); }
+  .B .login { background: var(--paper); flex: 1; display: flex; flex-direction: column; }
+  .B .login .bar { flex: none; }
+  .B .login-ground { flex: 1; display: grid; place-items: start center; padding: 48px 16px; }
+  .B .credcard { width: 100%; max-width: 440px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; }
+  .B .band { background: var(--cover); padding: 20px 24px 14px; }
+  .B .band .word { color: var(--oncover); font-weight: 800; font-size: 24px; margin-bottom: 12px; }
+  .B .band .ttrule { border-color: var(--invprim); }
+  .B .cbody { padding: 24px; }
+  .B .notice { background: var(--wash); color: var(--onwash); border-radius: 4px; padding: 10px 12px; font-size: 14px; margin-bottom: 16px; display: flex; gap: 8px; }
+  .B .field { border: 1px solid var(--outline); border-radius: 4px; height: 52px; margin-bottom: 16px; background: #fff; display: flex; align-items: center; padding: 0 14px; color: var(--ink2); font-size: 15px; }
+  .B .field.focus { border: 2px solid var(--intaglio); color: var(--intaglio); }
+  .B .field.err { border: 2px solid var(--err); }
+  .B .errtext { color: var(--err); font-size: 13px; margin: -10px 0 14px; display: flex; gap: 6px; }
+  .B .btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 20px; border-radius: 4px; font: 600 15px var(--font); border: 1px solid transparent; }
+  .B .btn-fill { background: var(--intaglio); color: #fff; }
+  .B .btn-out { border-color: var(--outline); color: var(--ink); background: #fff; }
+  .B .btn-text { color: var(--intaglio); background: transparent; }
+  .B .btn-danger { background: var(--err); color: #fff; }
+  .B .focusring { box-shadow: 0 0 0 2px var(--foil); }
+  .B .wide { width: 100%; }
+  .B .center { text-align: center; margin-top: 10px; }
+  .B .snack { background: var(--cover); color: var(--oncover); border-radius: 4px; padding: 12px 16px; font-size: 14px; display: inline-flex; gap: 24px; }
+  .B .snack b { color: var(--invprim); }
+  .B .secret { background: var(--cont); border-radius: 4px; padding: 10px 14px; font-family: var(--mono); font-size: 16px; letter-spacing: .04em; }
+  .B .errpanel { background: var(--errw); border: 1px solid #E8B4AE; border-radius: 4px; padding: 14px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .B .errpanel .t { color: var(--err); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>SecureLearn redesign: pick a direction</h1>
+  <p class="lede">Two proposals from the design council. Each shows its colours, the sign-in screen, a main list screen, and the shared parts (buttons, badges, inputs, errors). The copy is the same as in the app today. Names and rows are placeholders.</p>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-tab="a">A: Registry</button>
+    <button role="tab" aria-selected="false" data-tab="b">B: Intaglio</button>
+    <button role="tab" aria-selected="false" data-tab="both">Side by side</button>
+  </div>
+
+  <!-- ============ PANEL A ============ -->
+  <div class="panel" id="panel-a">
+  <section class="proposal A">
+    <h2>A: Registry</h2>
+    <p><b>Feels like:</b> a university records office. Calm, flat, precise. A light grey-green frame (app bar and menu) holds white content sheets. One petrol colour is used only for actions, the current page and keyboard focus. <b>Signature:</b> a double hairline ("checked and closed") under the app bar and at the top of the sign-in panel.</p>
+
+    <h3>Colours</h3>
+    <div class="swatches">
+      <div class="sw"><i style="background:#1F5662"></i><span><b>Petrol</b>#1F5662 · actions</span></div>
+      <div class="sw"><i style="background:#18211F"></i><span><b>Ink</b>#18211F · text</span></div>
+      <div class="sw"><i style="background:#4A5653"></i><span><b>Muted ink</b>#4A5653</span></div>
+      <div class="sw"><i style="background:#E8ECE9"></i><span><b>Board</b>#E8ECE9 · frame</span></div>
+      <div class="sw"><i style="background:#F6F7F5"></i><span><b>Ground</b>#F6F7F5 · page</span></div>
+      <div class="sw"><i style="background:#FFFFFF"></i><span><b>Sheet</b>#FFFFFF · panels</span></div>
+      <div class="sw"><i style="background:#A3261C"></i><span><b>Error</b>#A3261C</span></div>
+      <div class="sw"><i style="background:#22663A"></i><span><b>Success</b>#22663A</span></div>
+      <div class="sw"><i style="background:#8A5700"></i><span><b>Warning</b>#8A5700</span></div>
+    </div>
+
+    <h3>Screen 1 · Sign in</h3>
+    <div class="scroll"><div class="screen">
+      <div class="chrome"><i></i><i></i><i></i>&nbsp; /login</div>
+      <div class="app">
+        <div class="bar">Sign in</div>
+        <div class="regrule"></div>
+        <div class="login-ground">
+          <div class="authpanel">
+            <div class="regrule"></div>
+            <div class="word">SecureLearn</div>
+            <div class="notice">ⓘ <span>You were signed out because another account signed in on this browser.</span></div>
+            <div class="field focus">Email</div>
+            <div class="field err">Password <span style="margin-left:auto">◉</span></div>
+            <div class="errtext">⚠ Email or password is incorrect.</div>
+            <span class="btn btn-fill wide">Sign in</span>
+            <div class="center"><span class="btn btn-text">Security guidance</span></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <p class="note">The sign-in panel fades in and rises 8 px once (off when the browser asks for reduced motion).</p>
+
+    <h3>Screen 2 · Student "My courses"</h3>
+    <div class="scroll"><div class="screen">
+      <div class="chrome"><i></i><i></i><i></i>&nbsp; /courses</div>
+      <div class="app">
+        <div class="bar"><span>☰</span> My courses <span class="sp"></span><span style="font-size:15px;color:#4A5653">◯ ▾</span></div>
+        <div class="regrule"></div>
+        <div class="body">
+          <nav class="rail">
+            <div class="dest on"><span class="ic"></span>My courses</div>
+            <div class="dest"><span class="ic"></span>My submissions</div>
+            <div class="dest"><span class="ic"></span>My grades</div>
+            <div class="dest"><span class="ic"></span>Announcements</div>
+            <div class="dest"><span class="ic"></span>Account</div>
+            <div class="dest"><span class="ic"></span>Security guidance</div>
+          </nav>
+          <div class="content">
+            <div class="sec">Latest announcements <span class="link">See all</span></div>
+            <div class="card"><h4>Exam timetable published</h4><div class="meta">Dr A. Lecturer · 12 Nov 2026, 09:00</div><div style="font-size:14px">The timetable for the winter exams is now on the course page.</div></div>
+            <div class="sec">My courses</div>
+            <table>
+              <tr><th>Code</th><th>Title</th><th>Year</th><th>Term</th><th>Enrolment</th><th></th></tr>
+              <tr class="hov"><td>CS301</td><td>Secure Systems</td><td>2026/27</td><td>T1</td><td><span class="stamp s-ok">Active</span></td><td class="link">Open</td></tr>
+              <tr><td>CS205</td><td>Databases</td><td>2025/26</td><td>T2</td><td><span class="stamp s-neu">Read-only</span></td><td class="link">Open</td></tr>
+              <tr><td>CS110</td><td>Programming I</td><td>2025/26</td><td>T1</td><td><span class="stamp s-neu">Read-only</span></td><td class="link">Open</td></tr>
+            </table>
+            <div class="pager">‹ &nbsp; Page 1 of 2 · 14 items &nbsp; ›</div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <p class="note">The first table row shows the hover colour. The menu on the left is the same board colour as the app bar, so the frame reads as one piece.</p>
+
+    <h3>Shared parts</h3>
+    <div class="label">Buttons (the last one shows keyboard focus: a petrol ring 2 px outside)</div>
+    <div class="row">
+      <span class="btn btn-fill">Save</span><span class="btn btn-tonal">Tonal</span><span class="btn btn-out">Cancel</span><span class="btn btn-text">Text</span><span class="btn btn-danger">Delete</span><span class="btn btn-fill focusring">Focused</span>
+    </div>
+    <div class="label" style="margin-top:16px">Status badges ("stamps": square, word always shown)</div>
+    <div class="row"><span class="stamp s-ok">Published</span><span class="stamp s-info">Submitted</span><span class="stamp s-neu">Draft</span><span class="stamp s-warn">Late</span><span class="stamp s-err">Locked</span></div>
+    <div class="label" style="margin-top:16px">One-time password (real fixed-width font) and snackbar</div>
+    <div class="row"><span class="secret">Tq7-l1O0-8rnm</span><span class="snack">Announcement published <b>Undo</b></span></div>
+  </section>
+  </div>
+
+  <!-- ============ PANEL B ============ -->
+  <div class="panel" id="panel-b" hidden>
+  <section class="proposal B">
+    <h2>B: Intaglio</h2>
+    <p><b>Feels like:</b> security printing (passports, ID badges). A dark petrol menu on the left frames white content panels. <b>Signature:</b> a "Credential Plate" at the top of the menu showing your role and name (it crossfades when you switch role), plus a thick-thin line under the app bar. Keyboard focus is an amber ring.</p>
+
+    <h3>Colours</h3>
+    <div class="swatches">
+      <div class="sw"><i style="background:#0A5C61"></i><span><b>Intaglio</b>#0A5C61 · actions</span></div>
+      <div class="sw"><i style="background:#0F2E31"></i><span><b>Cover</b>#0F2E31 · menu</span></div>
+      <div class="sw"><i style="background:#0E1A1C"></i><span><b>Ink</b>#0E1A1C · text</span></div>
+      <div class="sw"><i style="background:#45565A"></i><span><b>Ink 2</b>#45565A</span></div>
+      <div class="sw"><i style="background:#F2F4F3"></i><span><b>Paper</b>#F2F4F3 · page</span></div>
+      <div class="sw"><i style="background:#FFFFFF"></i><span><b>Sheet</b>#FFFFFF · panels</span></div>
+      <div class="sw"><i style="background:#9A5600"></i><span><b>Foil</b>#9A5600 · focus</span></div>
+      <div class="sw"><i style="background:#A8231B"></i><span><b>Error</b>#A8231B</span></div>
+      <div class="sw"><i style="background:#D3EBE8"></i><span><b>Wash</b>#D3EBE8 · info</span></div>
+    </div>
+
+    <h3>Screen 1 · Sign in</h3>
+    <div class="scroll"><div class="screen">
+      <div class="chrome"><i></i><i></i><i></i>&nbsp; /login</div>
+      <div class="app">
+        <div class="login">
+          <div class="bar">Sign in</div>
+          <div class="ttrule"></div>
+          <div class="login-ground">
+            <div class="credcard">
+              <div class="band"><div class="word">SecureLearn</div><div class="ttrule"></div></div>
+              <div class="cbody">
+                <div class="notice">ⓘ <span>You were signed out because another account signed in on this browser.</span></div>
+                <div class="field focus">Email</div>
+                <div class="field err">Password <span style="margin-left:auto">◉</span></div>
+                <div class="errtext">⚠ Email or password is incorrect.</div>
+                <span class="btn btn-fill wide">Sign in</span>
+                <div class="center"><span class="btn btn-text">Security guidance</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <p class="note">The dark band on the card reads like the data page of a passport.</p>
+
+    <h3>Screen 2 · System Admin "Users"</h3>
+    <div class="scroll"><div class="screen">
+      <div class="chrome"><i></i><i></i><i></i>&nbsp; /admin/users</div>
+      <div class="app">
+        <nav class="rail">
+          <div class="word">SecureLearn</div>
+          <div class="plate"><div class="role">System Admin</div><div class="name">A. Example</div><div class="ttrule"></div></div>
+          <div class="dest on"><span class="ic"></span>Users</div>
+          <div class="dest hov"><span class="ic"></span>Announcements</div>
+          <div class="dest"><span class="ic"></span>Audit log</div>
+          <div class="dest"><span class="ic"></span>Login attempts</div>
+          <div class="dest"><span class="ic"></span>Account</div>
+          <div class="dest"><span class="ic"></span>Security guidance</div>
+        </nav>
+        <div class="main">
+          <div class="bar"><span>⇤</span> Users <span class="sp"></span><span style="font-size:15px;color:#45565A">◯ ▾</span></div>
+          <div class="ttrule"></div>
+          <div class="content">
+            <div class="sec">Latest announcements <span class="sp"></span><span class="link">See all</span></div>
+            <div class="card"><span style="font-weight:600">Maintenance window on Saturday</span><span class="meta">12 Nov 2026</span></div>
+            <div class="sec">Users <span class="btn btn-fill" style="height:40px;font-size:14px">+ Create account</span></div>
+            <div class="search">⌕ &nbsp;Search users</div>
+            <table>
+              <tr><th>Email</th><th>Name</th><th>University ID</th><th>Roles</th><th>Status</th></tr>
+              <tr class="hov"><td>a@uni.test</td><td>A. Example</td><td>U12345</td><td><span class="stamp s-info">Lecturer</span></td><td><span class="stamp s-ok">✓ Active</span></td></tr>
+              <tr><td>b@uni.test</td><td>B. Example</td><td>–</td><td><span class="stamp s-neu">TA</span></td><td><span class="stamp s-err">⚑ Locked</span></td></tr>
+              <tr><td>c@uni.test</td><td>C. Example</td><td>U67890</td><td><span class="stamp s-neu">Student</span></td><td><span class="stamp s-warn">⚠ Temp password</span></td></tr>
+            </table>
+            <div class="pager">‹ &nbsp; Page 1 of 3 · 42 items &nbsp; ›</div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+    <p class="note">The second menu item shows the hover colour. Below 1200 px wide the menu shrinks to icons only and the plate is hidden. Below 840 px it becomes a drawer, with the plate at its top.</p>
+
+    <h3>Shared parts</h3>
+    <div class="label">Buttons (the last one shows keyboard focus: an amber "foil" ring)</div>
+    <div class="row">
+      <span class="btn btn-fill">Save</span><span class="btn btn-out">Cancel</span><span class="btn btn-text">Text</span><span class="btn btn-danger">Delete</span><span class="btn btn-fill focusring">Focused</span>
+    </div>
+    <div class="label" style="margin-top:16px">Status badges ("printed stamps": icon plus word)</div>
+    <div class="row"><span class="stamp s-ok">✓ Published</span><span class="stamp s-info">Submitted</span><span class="stamp s-neu">Draft</span><span class="stamp s-warn">⚠ Late</span><span class="stamp s-err">⚑ Locked</span></div>
+    <div class="label" style="margin-top:16px">Error state, one-time password (real fixed-width font) and snackbar</div>
+    <div class="row">
+      <div class="errpanel"><span class="t">⚠ Could not load users. Check your connection.</span><span class="btn btn-out">Try again</span></div>
+      <span class="secret">Tq7-l1O0-8rnm</span><span class="snack">Account created <b>Undo</b></span>
+    </div>
+  </section>
+  </div>
+
+  <!-- ============ SIDE BY SIDE ============ -->
+  <div class="panel" id="panel-both" hidden>
+    <div class="both" id="both-grid"></div>
+    <p class="note">Same screens as the tabs, made smaller. Use the A and B tabs to see full size.</p>
+  </div>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('[role=tab]');
+  const panels = { a: document.getElementById('panel-a'), b: document.getElementById('panel-b'), both: document.getElementById('panel-both') };
+  // Build the side-by-side view once by cloning the two proposals.
+  const grid = document.getElementById('both-grid');
+  grid.append(panels.a.firstElementChild.cloneNode(true), panels.b.firstElementChild.cloneNode(true));
+  grid.querySelectorAll('.scroll').forEach(s => { s.style.overflow = 'hidden'; const sc = s.firstElementChild; sc.style.minWidth = '0'; sc.style.zoom = '0.62'; });
+  tabs.forEach(t => t.addEventListener('click', () => {
+    tabs.forEach(x => x.setAttribute('aria-selected', String(x === t)));
+    Object.entries(panels).forEach(([k, p]) => p.hidden = k !== t.dataset.tab);
+  }));
+</script>
+</body>
+</html>

@@ -43,6 +43,7 @@ void main() {
         ApiPaths.adminUserSessionsRevoke(bad),
         ApiPaths.courseOfferings(bad),
         ApiPaths.offeringStaff(bad),
+        ApiPaths.gradebook(bad),
         ApiPaths.directorOfferingAssignments(bad),
         ApiPaths.offeringStaffMember(bad, bad, bad),
         ApiPaths.studentsAdminEnrolments(bad),
@@ -59,7 +60,8 @@ void main() {
         ApiPaths.assignmentSubmissions(bad, bad),
         ApiPaths.submissionDownload(bad, bad),
         ApiPaths.grade(bad, bad),
-        ApiPaths.publishGrade(bad, bad),
+        ApiPaths.materialVisibility(bad, bad),
+        ApiPaths.directorOfferingPassingGrade(bad),
         ApiPaths.publishAllGrades(bad, bad),
       ];
       for (final p in paths) {
@@ -159,6 +161,11 @@ void main() {
         '/api/director/offerings/o%201/assignments?page=2&pageSize=100',
       );
       expect(ApiPaths.offeringStaff('o1'), '/api/offerings/o1/staff');
+      expect(ApiPaths.gradebook('o1'), '/api/offerings/o1/gradebook');
+      expect(
+        ApiPaths.gradebook('o 1', page: 2, pageSize: 25),
+        '/api/offerings/o%201/gradebook?page=2&pageSize=25',
+      );
       expect(
         ApiPaths.offeringStaffMember('o1', 'u1', 'TA'),
         '/api/offerings/o1/staff/u1/TA',
@@ -211,8 +218,12 @@ void main() {
         '/api/offerings/o1/submissions/s1/grade',
       );
       expect(
-        ApiPaths.publishGrade('o1', 's1'),
-        '/api/offerings/o1/submissions/s1/grade/publish',
+        ApiPaths.materialVisibility('o1', 'm1'),
+        '/api/offerings/o1/materials/m1/visibility',
+      );
+      expect(
+        ApiPaths.directorOfferingPassingGrade('o1'),
+        '/api/director/offerings/o1/passing-grade',
       );
       expect(
         ApiPaths.publishAllGrades('o1', 'a1'),

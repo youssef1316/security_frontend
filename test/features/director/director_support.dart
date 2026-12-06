@@ -15,9 +15,11 @@ import '../student_support.dart' show slice;
 
 /// A Course Director of [offeringId]: the global role and the course-scoped
 /// row the server gives (D54).
-AppUser directorOf(String offeringId) => makeUser(
+AppUser directorOf(String offeringId, {bool withDepartment = true}) => makeUser(
   global: const {Role.courseDirector},
   offering: [OfferingRole(offeringId, Role.courseDirector)],
+  departmentId: withDepartment ? 'd1' : null,
+  departmentName: withDepartment ? 'Computer Science' : null,
 );
 
 DirectorAssignment directorAssignment(
@@ -100,6 +102,7 @@ class FakeDirectorRepository implements DirectorRepository {
 
   final List<CourseInput> courses = [];
   final List<(String, OfferingInput)> offerings = [];
+  final List<(String, double)> passingGrades = [];
   final List<(String, StaffAssignmentInput)> assigned = [];
   final List<(String, String, StaffRole)> ended = [];
   final List<StaffSearch> searches = [];
@@ -108,6 +111,7 @@ class FakeDirectorRepository implements DirectorRepository {
   Failure? departmentsFailure;
   Failure? createCourseFailure;
   Failure? createOfferingFailure;
+  Failure? passingGradeFailure;
   Failure? assignFailure;
   Failure? endFailure;
   Failure? staffFailure;
@@ -137,6 +141,16 @@ class FakeDirectorRepository implements DirectorRepository {
   ) async {
     offerings.add((courseId, input));
     final f = createOfferingFailure;
+    return f != null ? Err<void>(f) : const Ok<void>(null);
+  }
+
+  @override
+  Future<Result<void>> setPassingGrade(
+    String offeringId,
+    double passingGrade,
+  ) async {
+    passingGrades.add((offeringId, passingGrade));
+    final f = passingGradeFailure;
     return f != null ? Err<void>(f) : const Ok<void>(null);
   }
 

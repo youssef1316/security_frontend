@@ -103,7 +103,9 @@ final class RateLimitedFailure extends Failure {
   String toString() => 'RateLimitedFailure(retryAfter: $retryAfter)';
 }
 
-/// 400 with a ProblemDetails body, and 413 (as a `file` field error).
+/// 400 or 422 with a ProblemDetails body, and 413 (as a `file` field error).
+/// A 422 carries a business-rule `code` (for example
+/// `assignment.weight_exceeds_total`).
 /// Field keys are camelCase, for example `newPassword`.
 final class ValidationFailure extends Failure {
   const ValidationFailure(this.fieldErrors, {this.code});

@@ -19,14 +19,10 @@ abstract final class GradesStrings {
   static const String publishedLocked =
       'Published grades can only be changed by the Course Director.';
   static const String publish = 'Publish';
-  static const String publishTitle = 'Publish this grade?';
-  static const String publishMessage =
-      'Publish this grade? The student will see it.';
   static const String publishAll = 'Publish all drafts';
   static const String publishAllTitle = 'Publish all drafts?';
   static const String countAgain = 'Count the drafts again';
   static const String noDrafts = 'There are no draft grades to publish.';
-  static const String gradePublished = 'Grade published.';
   static const String markOutOfRange = 'The mark is outside the allowed range.';
   static const String markPrecision = 'At most 2 decimal places';
 
@@ -39,6 +35,13 @@ abstract final class GradesStrings {
   static const String clearFeedbackHelp =
       'Clear this field to remove the feedback.';
   static const String feedbackEditLabel = 'Feedback';
+
+  /// The reason "Publish all drafts" is disabled while grades are missing.
+  static String ungradedReason(int count, {required bool atLeast}) {
+    final what = count == 1 ? '1 submission has' : '$count submissions have';
+    return '${atLeast ? 'At least ' : ''}$what no grade yet. '
+        'Grade every submission, then publish all.';
+  }
 
   static String markRange(String max) => 'Must be between 0 and $max';
 

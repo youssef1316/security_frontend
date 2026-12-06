@@ -109,6 +109,10 @@ abstract final class ApiPaths {
   static String directorOfferings({int? page, int? pageSize}) =>
       _paged('/api/director/offerings', page, pageSize);
 
+  /// `PATCH` with `{passingGrade}` (the Course Director of the offering).
+  static String directorOfferingPassingGrade(String offeringId) =>
+      '/api/director/offerings/${_id(offeringId)}/passing-grade';
+
   /// D98: the Course Director's list of assignments (id, title, due date,
   /// maximum mark; no instructions). The normal assignment list is `403` for a
   /// Course Director.
@@ -150,6 +154,21 @@ abstract final class ApiPaths {
         'page': page,
         'pageSize': pageSize,
       });
+
+  // Students Admin: student accounts (the same five actions as the System
+  // Admin users, for student accounts only)
+  static String studentAccounts({String? q, int? page, int? pageSize}) =>
+      _build('/api/students-admin/students/accounts', {
+        'q': q,
+        'page': page,
+        'pageSize': pageSize,
+      });
+  static String studentAccount(String id) =>
+      '/api/students-admin/students/accounts/${_id(id)}';
+  static String studentAccountTemporaryPassword(String id) =>
+      '${studentAccount(id)}/temporary-password';
+  static String studentAccountSessionsRevoke(String id) =>
+      '${studentAccount(id)}/sessions/revoke';
 
   /// GET (with an optional `status`) and POST use the same path.
   static String studentsAdminEnrolments(
@@ -194,6 +213,11 @@ abstract final class ApiPaths {
     String announcementId,
   ) => '${_offering(offeringId)}/announcements/${_id(announcementId)}';
 
+  // Gradebook (TA, Lecturer, Course Director): one page of students, one column
+  // per assignment
+  static String gradebook(String offeringId, {int? page, int? pageSize}) =>
+      _paged('${_offering(offeringId)}/gradebook', page, pageSize);
+
   // Materials
   static String materials(String offeringId, {int? page, int? pageSize}) =>
       _paged('${_offering(offeringId)}/materials', page, pageSize);
@@ -201,6 +225,10 @@ abstract final class ApiPaths {
       '${_offering(offeringId)}/materials/${_id(materialId)}';
   static String materialDownload(String offeringId, String materialId) =>
       '${material(offeringId, materialId)}/download';
+
+  /// `PATCH` with `{hidden}` (TA and Lecturer only).
+  static String materialVisibility(String offeringId, String materialId) =>
+      '${material(offeringId, materialId)}/visibility';
 
   // Assignments
   static String assignments(String offeringId, {int? page, int? pageSize}) =>
@@ -225,8 +253,6 @@ abstract final class ApiPaths {
   // Grades: PUT (staff draft), PATCH (Director, If-Match)
   static String grade(String offeringId, String submissionId) =>
       '${_offering(offeringId)}/submissions/${_id(submissionId)}/grade';
-  static String publishGrade(String offeringId, String submissionId) =>
-      '${grade(offeringId, submissionId)}/publish';
   static String publishAllGrades(String offeringId, String assignmentId) =>
       '${assignment(offeringId, assignmentId)}/grades/publish';
 

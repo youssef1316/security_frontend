@@ -5,7 +5,7 @@
 // fonts host by default (config key fontFallbackBaseUrl). The backend CSP
 // blocks that host
 // (connect-src 'self') and it would be a third-party request. Point the base
-// URL at a same-origin path instead: a glyph that the bundled Roboto lacks
+// URL at a same-origin path instead: a glyph that the bundled fonts lack
 // then produces a harmless same-origin 404 (shown as a box), and the engine
 // never contacts another host.
 // This is an external file, so `script-src 'self'` still holds.

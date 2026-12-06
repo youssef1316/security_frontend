@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/core/ui/widgets/widgets.dart';
 import 'package:frontend/core/auth/role.dart';
 import 'package:frontend/core/auth/session_controller.dart';
 import 'package:frontend/core/auth/session_state.dart';
@@ -14,6 +15,7 @@ import 'package:frontend/features/auth/auth_strings.dart';
 import 'package:frontend/features/auth/domain/entities/app_user.dart';
 import 'package:frontend/features/auth/presentation/pages/login_page.dart';
 import 'package:frontend/features/auth/presentation/viewmodels/login_view_model.dart';
+import 'package:frontend/features/director/presentation/viewmodels/course_department_provider.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/support.dart';
@@ -56,6 +58,60 @@ void main() {
         expect(h.container.read(loginViewModelProvider).submitting, isFalse);
       },
     );
+
+    test('the department of the login response is kept in the session, and '
+        'the create course form sees it at once', () async {
+      final director = makeUser(
+        id: 'cd1',
+        global: const {Role.courseDirector},
+        departmentId: 'd1',
+        departmentName: 'Computer Science',
+      );
+      final h = Harness(
+        initial: const SessionSignedOut(),
+        handler: (r) => r.path == '/api/auth/login'
+            ? Reply(200, loginJson(director, 'tok'))
+            : const Reply(500),
+      );
+      addTearDown(h.dispose);
+      final sub = h.container.listen(loginViewModelProvider, (_, _) {});
+      addTearDown(sub.close);
+      expect(h.container.read(courseDepartmentProvider), isNull);
+
+      await h.container
+          .read(loginViewModelProvider.notifier)
+          .submit(email: 'cd@example.com', password: 'pw');
+
+      // No GET /api/me and no refresh: the login answer is enough.
+      expect(h.requests('GET', '/api/me'), isEmpty);
+      final state = h.state as SessionSignedIn;
+      expect(state.user.departmentId, 'd1');
+      expect(state.user.departmentName, 'Computer Science');
+      expect(
+        h.container.read(courseDepartmentProvider),
+        const CourseDepartment(id: 'd1', name: 'Computer Science'),
+      );
+    });
+
+    test('a login answer without a department leaves it empty', () async {
+      final director = makeUser(global: const {Role.courseDirector});
+      final h = Harness(
+        initial: const SessionSignedOut(),
+        handler: (r) => r.path == '/api/auth/login'
+            ? Reply(200, loginJson(director, 'tok'))
+            : const Reply(500),
+      );
+      addTearDown(h.dispose);
+      final sub = h.container.listen(loginViewModelProvider, (_, _) {});
+      addTearDown(sub.close);
+      await h.container
+          .read(loginViewModelProvider.notifier)
+          .submit(email: 'cd@example.com', password: 'pw');
+      final user = (h.state as SessionSignedIn).user;
+      expect(user.departmentId, isNull);
+      expect(user.departmentName, isNull);
+      expect(h.container.read(courseDepartmentProvider), isNull);
+    });
 
     test('401 shows the generic message and stays signed out', () async {
       final h = Harness(
@@ -264,6 +320,18 @@ void main() {
         state: const SessionSignedOut(notice: AuthStrings.idleNotice),
       );
       expect(find.text(AuthStrings.idleNotice), findsOneWidget);
+      expect(find.byType(InlineNotice), findsOneWidget);
+    });
+
+    testWidgets('the form sits in the 440 wide sign-in panel', (tester) async {
+      await pumpLogin(tester);
+      expect(find.byType(AuthPanel), findsOneWidget);
+      expect(find.byType(TextField), findsNWidgets(2));
+      final panel = find.descendant(
+        of: find.byType(AuthPanel),
+        matching: find.byType(DecoratedBox),
+      );
+      expect(tester.getSize(panel.first).width, lessThanOrEqualTo(440));
     });
 
     testWidgets('validates before sending', (tester) async {

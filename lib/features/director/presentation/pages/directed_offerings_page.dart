@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,9 +11,12 @@ import '../../../../core/ui/widgets/async_value_view.dart';
 import '../../../../core/ui/widgets/paged_table.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../announcements/presentation/widgets/latest_announcements_panel.dart';
+import '../../../assignments/assignments_strings.dart';
+import '../../../courses/courses_strings.dart';
 import '../../../courses/domain/entities/offering_summary.dart';
 import '../../director_strings.dart';
 import '../viewmodels/directed_offerings_view_model.dart';
+import '../widgets/passing_grade_dialog.dart';
 
 /// `/director/offerings`: the Course Director landing page. The newest global
 /// announcements, a "Create course" button, then the offerings the director
@@ -77,6 +82,15 @@ class DirectedOfferingsPage extends ConsumerWidget {
                     '${DateOnly.display(o.endDate)}',
                   ),
                 ),
+                PagedColumn(
+                  DirectorStrings.editPassingGrade,
+                  (o) => Text(
+                    CoursesStrings.passingGradeValue(
+                      formatMark(o.passingGrade),
+                    ),
+                  ),
+                  numeric: true,
+                ),
               ],
               rowActions: (o) => [
                 TextButton(
@@ -88,6 +102,16 @@ class DirectedOfferingsPage extends ConsumerWidget {
                   onPressed: () =>
                       context.go(Routes.directorAssignments(o.offeringId)),
                   child: const Text(DirectorStrings.assignments),
+                ),
+                TextButton(
+                  onPressed: () => unawaited(
+                    showPassingGradeDialog(
+                      context,
+                      offeringId: o.offeringId,
+                      current: o.passingGrade,
+                    ),
+                  ),
+                  child: const Text(DirectorStrings.editPassingGrade),
                 ),
                 TextButton(
                   onPressed: () => context.go(Routes.newOffering(o.courseId)),

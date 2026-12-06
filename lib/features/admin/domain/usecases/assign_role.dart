@@ -7,6 +7,6 @@ class AssignRole {
 
   final AdminRepository _repo;
 
-  Future<Result<void>> call(String userId, Role role) =>
-      _repo.assignRole(userId, role);
+  Future<Result<void>> call(String userId, Role role, {String? departmentId}) =>
+      _repo.assignRole(userId, role, departmentId: departmentId);
 }

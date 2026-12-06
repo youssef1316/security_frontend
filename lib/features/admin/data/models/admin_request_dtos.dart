@@ -4,10 +4,10 @@ import '../../domain/entities/new_account_input.dart';
 import '../../domain/entities/user_patch.dart';
 
 /// The body of `POST /api/admin/users`: `{email, fullName}` plus, when they
-/// are set, `role` (Student, TA or Lecturer), `universityId` and
-/// `departmentId`. An empty optional value is left out (the server refuses an
-/// empty university id). No id, password or active flag exists here: the
-/// server sets them.
+/// are set, `role` (Student, TA, Lecturer or CourseDirector), `universityId`
+/// and `departmentId`. A CourseDirector must have a `departmentId`. An empty
+/// optional value is left out (the server refuses an empty university id). No
+/// id, password or active flag exists here: the server sets them.
 final class CreateUserRequestDto {
   const CreateUserRequestDto({
     required this.email,
@@ -17,14 +17,24 @@ final class CreateUserRequestDto {
     this.departmentId,
   });
 
-  factory CreateUserRequestDto.fromInput(NewAccountInput input) =>
-      CreateUserRequestDto(
-        email: input.email,
-        fullName: input.fullName,
-        role: input.marker?.apiName,
-        universityId: input.universityId,
-        departmentId: input.departmentId,
+  factory CreateUserRequestDto.fromInput(NewAccountInput input) {
+    final department = input.departmentId;
+    if (input.marker == AccountMarker.courseDirector &&
+        (department == null || department.trim().isEmpty)) {
+      throw ArgumentError.value(
+        department,
+        'departmentId',
+        'A Course Director needs a department',
       );
+    }
+    return CreateUserRequestDto(
+      email: input.email,
+      fullName: input.fullName,
+      role: input.marker?.apiName,
+      universityId: input.universityId,
+      departmentId: department,
+    );
+  }
 
   final String email;
   final String fullName;
@@ -72,15 +82,45 @@ final class UpdateUserRequestDto {
   };
 }
 
-/// The body of `POST /api/admin/users/{id}/roles`: exactly `{role}` with the
-/// API name. Only CourseDirector, StudentsAdmin and SystemAdmin can be sent.
+/// The body of `POST /api/admin/users/{id}/roles`: `{role}` with the API name.
+/// Only CourseDirector, Lecturer, StudentsAdmin and SystemAdmin can be sent. A
+/// CourseDirector needs a `departmentId` (`{role, departmentId}`); the other
+/// other roles never carry one (exactly `{role}`).
 final class AssignRoleRequestDto {
-  AssignRoleRequestDto({required Role role})
+  AssignRoleRequestDto({required Role role, String? departmentId})
     : role = isAssignable(role)
           ? role.apiName
-          : throw ArgumentError.value(role, 'role', 'Not assignable here');
+          : throw ArgumentError.value(role, 'role', 'Not assignable here'),
+      departmentId = _departmentFor(role, departmentId);
 
   final String role;
 
-  Map<String, Object?> toJson() => {'role': role};
+  /// Only set for CourseDirector.
+  final String? departmentId;
+
+  Map<String, Object?> toJson() => {
+    'role': role,
+    if (departmentId != null) 'departmentId': departmentId,
+  };
+
+  static String? _departmentFor(Role role, String? departmentId) {
+    if (role == Role.courseDirector) {
+      if (departmentId == null || departmentId.trim().isEmpty) {
+        throw ArgumentError.value(
+          departmentId,
+          'departmentId',
+          'A Course Director needs a department',
+        );
+      }
+      return departmentId;
+    }
+    if (departmentId != null) {
+      throw ArgumentError.value(
+        departmentId,
+        'departmentId',
+        'Only a Course Director has a department',
+      );
+    }
+    return null;
+  }
 }

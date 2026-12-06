@@ -28,6 +28,7 @@ class PagedTable<T> extends StatefulWidget {
     this.emptyText = 'Nothing to show yet.',
     this.rowActions,
     this.onRowTap,
+    this.showPaging = true,
   });
 
   final List<PagedColumn<T>> columns;
@@ -36,6 +37,10 @@ class PagedTable<T> extends StatefulWidget {
   final String emptyText;
   final List<Widget> Function(T item)? rowActions;
   final ValueChanged<T>? onRowTap;
+
+  /// False for a list that is shown whole (one section of a grouped list):
+  /// the previous/next controls are left out.
+  final bool showPaging;
 
   @override
   State<PagedTable<T>> createState() => _PagedTableState<T>();
@@ -54,30 +59,22 @@ class _PagedTableState<T> extends State<PagedTable<T>> {
   Widget build(BuildContext context) {
     final page = widget.page;
     if (page.items.isEmpty && page.totalCount == 0) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: Text(widget.emptyText, textAlign: TextAlign.center),
-        ),
-      );
+      return _EmptyState(widget.emptyText);
     }
     final compact = WindowSize.of(context) == WindowSize.compact;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (page.items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Center(
-              child: Text(widget.emptyText, textAlign: TextAlign.center),
-            ),
-          )
+          _EmptyState(widget.emptyText)
         else if (compact)
           _buildCards(context)
         else
           _buildTable(context),
-        const SizedBox(height: 8),
-        _PagingControls(page: page, onPageChanged: widget.onPageChanged),
+        if (widget.showPaging) ...[
+          const SizedBox(height: 8),
+          PagingControls(page: page, onPageChanged: widget.onPageChanged),
+        ],
       ],
     );
   }
@@ -165,9 +162,10 @@ class _PagedTableState<T> extends State<PagedTable<T>> {
   Widget _buildCards(BuildContext context) {
     final rowActions = widget.rowActions;
     final onRowTap = widget.onRowTap;
+    final scheme = Theme.of(context).colorScheme;
     final labelStyle = Theme.of(
       context,
-    ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w500);
+    ).textTheme.labelLarge?.copyWith(color: scheme.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -228,8 +226,49 @@ class _PagedTableState<T> extends State<PagedTable<T>> {
   }
 }
 
-class _PagingControls extends StatelessWidget {
-  const _PagingControls({required this.page, required this.onPageChanged});
+/// The empty list: the existing text, centred in muted ink on a white sheet
+/// with a hairline edge. A [DecoratedBox], not a [Card] (the compact table
+/// test counts cards).
+class _EmptyState extends StatelessWidget {
+  const _EmptyState(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: double.infinity,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(panelRadius),
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Center(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The previous/next controls under a server-paged list. Pages are 1-based.
+class PagingControls extends StatelessWidget {
+  const PagingControls({
+    super.key,
+    required this.page,
+    required this.onPageChanged,
+  });
 
   final Paged<dynamic> page;
   final ValueChanged<int> onPageChanged;
@@ -241,6 +280,7 @@ class _PagingControls extends StatelessWidget {
     final label =
         'Page ${page.page} of $totalPages · $count '
         '${count == 1 ? 'item' : 'items'}';
+    final theme = Theme.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -251,7 +291,16 @@ class _PagingControls extends StatelessWidget {
               ? () => onPageChanged(page.page - 1)
               : null,
         ),
-        Flexible(child: Text(label, textAlign: TextAlign.center)),
+        Flexible(
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
         IconButton(
           tooltip: 'Next page',
           icon: const Icon(Icons.chevron_right),

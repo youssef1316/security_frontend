@@ -5,6 +5,16 @@ import 'domain/entities/enrolment_status.dart';
 /// Fixed texts of the Students Admin feature. None of them comes from the
 /// server.
 abstract final class StudentsAdminStrings {
+  // Student accounts (the System Admin's user screens, for students only)
+  static const String accountsTitle = 'Student accounts';
+  static const String createAccount = 'Create student account';
+  static const String noAccounts = 'No student accounts found.';
+  static const String accountTitle = 'Student account';
+  static const String backToAccounts = 'All student accounts';
+  static const String createdAsStudent =
+      'The account is created with the Student role.';
+  static const String accountCreated = 'Student account created.';
+
   // Offerings
   static const String offeringsTitle = 'Offerings';
   static const String noOfferings = 'There are no offerings yet.';

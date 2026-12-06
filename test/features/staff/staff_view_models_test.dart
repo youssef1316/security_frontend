@@ -260,7 +260,21 @@ void main() {
       container.listen(provider, (_, _) {});
     });
 
-    test('publish one: busy, then the message and a reload', () async {
+    test('a second publish while one runs is ignored', () async {
+      final gate = Completer<void>();
+      grades.gate = gate.future;
+      final vm = container.read(provider.notifier);
+      final a = vm.publishAll();
+      await settle();
+      expect(container.read(provider).busy, isTrue);
+      final b = vm.publishAll();
+      gate.complete();
+      await Future.wait([a, b]);
+      expect(grades.publishAllCalls, 1);
+    });
+
+    test('publish all reloads the table and the offering announcements '
+        '(the server posts a course-wide one)', () async {
       container.listen(
         assignmentSubmissionsViewModelProvider('o1', 'a1'),
         (_, _) {},
@@ -268,66 +282,41 @@ void main() {
       await container.read(
         assignmentSubmissionsViewModelProvider('o1', 'a1').future,
       );
-      submissions.staffCalls.clear();
-      await container.read(provider.notifier).publishOne('s1');
+      final announcements = FakeOfferingAnnouncementRepository([]);
+      final other = _container([
+        gradeRepositoryProvider.overrideWithValue(grades),
+        submissionRepositoryProvider.overrideWithValue(submissions),
+        offeringAnnouncementRepositoryProvider.overrideWithValue(announcements),
+      ]);
+      other.listen(offeringAnnouncementsViewModelProvider('o1'), (_, _) {});
+      other.listen(
+        assignmentSubmissionsViewModelProvider('o1', 'a1'),
+        (_, _) {},
+      );
+      other.listen(provider, (_, _) {});
+      await other.read(offeringAnnouncementsViewModelProvider('o1').future);
+      announcements.items = [announcement(7)];
+      await other.read(provider.notifier).publishAll();
+      await settle();
+      final page = await other.read(
+        offeringAnnouncementsViewModelProvider('o1').future,
+      );
+      expect(page.items.map((a) => a.id), ['an7']);
+    });
+
+    test('409 grade.ungraded_submissions shows a clear message', () async {
+      grades.publishAllFailure = const ConflictFailure(
+        code: 'grade.ungraded_submissions',
+      );
+      await container.read(provider.notifier).publishAll();
       final state = container.read(provider);
+      expect(
+        state.message,
+        'Some submissions have no grade yet. Grade every submission, then '
+        'publish all.',
+      );
+      expect(state.isError, isTrue);
       expect(state.busy, isFalse);
-      expect(state.message, 'Grade published.');
-      expect(state.isError, isFalse);
-      expect(state.messageId, 1);
-      expect(grades.published, ['s1']);
-      await settle();
-      expect(submissions.staffCalls, ['1 20']);
-      final rows = container
-          .read(assignmentSubmissionsViewModelProvider('o1', 'a1'))
-          .requireValue
-          .items;
-      expect(rows.first.grade?.isPublished, isTrue);
-    });
-
-    test(
-      'publish one: 409 grade.already_published shows its message',
-      () async {
-        grades.publishFailure = const ConflictFailure(
-          code: 'grade.already_published',
-        );
-        await container.read(provider.notifier).publishOne('s1');
-        final state = container.read(provider);
-        expect(state.message, 'This grade is already published.');
-        expect(state.isError, isTrue);
-        expect(state.busy, isFalse);
-      },
-    );
-
-    test('publish one: 404 and 403 show fixed messages', () async {
-      grades.publishFailure = const NotFoundFailure();
-      await container.read(provider.notifier).publishOne('s1');
-      expect(
-        container.read(provider).message,
-        'This item was not found or you do not have access to it.',
-      );
-      grades.publishFailure = const ForbiddenFailure();
-      await container.read(provider.notifier).publishOne('s1');
-      expect(
-        container.read(provider).message,
-        'You do not have permission to do this.',
-      );
-      expect(container.read(provider).messageId, 2);
-    });
-
-    test('a second publish while one runs is ignored', () async {
-      final gate = Completer<void>();
-      grades.gate = gate.future;
-      final vm = container.read(provider.notifier);
-      final a = vm.publishOne('s1');
-      await settle();
-      expect(container.read(provider).busy, isTrue);
-      final b = vm.publishOne('s2');
-      final all = vm.publishAll();
-      gate.complete();
-      await Future.wait([a, b, all]);
-      expect(grades.published, ['s1']);
-      expect(grades.publishAllCalls, 0);
     });
 
     test('publish all: the message uses the count from the response', () async {
@@ -376,7 +365,10 @@ void main() {
       ]);
       final provider = draftCountViewModelProvider('o1', 'a1');
       c.listen(provider, (_, _) {});
-      expect(await c.read(provider.future), const DraftCount(count: 1));
+      expect(
+        await c.read(provider.future),
+        const DraftCount(count: 1, ungraded: 1),
+      );
 
       submissions.staffItems = [
         staffSubmission('s1', grade: submissionGrade('s1')),
@@ -384,7 +376,61 @@ void main() {
       ];
       final fresh = await c.read(provider.notifier).recount();
       expect(fresh, const DraftCount(count: 2));
+      expect(fresh?.canPublishAll, isTrue);
       expect(c.read(provider).value, const DraftCount(count: 2));
+    });
+
+    test('an ungraded latest submission blocks publish all', () async {
+      final submissions = FakeSubmissionRepository()
+        ..staffItems = [
+          staffSubmission('s1', grade: submissionGrade('s1')),
+          staffSubmission('s2'),
+        ];
+      final c = _container([
+        submissionRepositoryProvider.overrideWithValue(submissions),
+      ]);
+      final provider = draftCountViewModelProvider('o1', 'a1');
+      c.listen(provider, (_, _) {});
+      final count = await c.read(provider.future);
+      expect(count.hasUngraded, isTrue);
+      expect(count.canPublishAll, isFalse);
+    });
+
+    test('no drafts at all is not publishable either', () async {
+      expect(const DraftCount(count: 0).canPublishAll, isFalse);
+      expect(const DraftCount(count: 2).canPublishAll, isTrue);
+      expect(const DraftCount(count: 2, ungraded: 1).canPublishAll, isFalse);
+    });
+
+    test('only the latest attempt of a student counts as ungraded', () async {
+      final submissions = FakeSubmissionRepository()
+        ..staffItems = [
+          // Student with two attempts: an old one without a grade, a newer
+          // one with a draft. Nothing is ungraded.
+          staffSubmission('s1', attempt: 1, studentId: 'u1'),
+          staffSubmission(
+            's2',
+            attempt: 2,
+            studentId: 'u1',
+            grade: submissionGrade('s2'),
+          ),
+          // Another student whose latest attempt has no grade.
+          staffSubmission(
+            's3',
+            attempt: 1,
+            studentId: 'u2',
+            grade: submissionGrade('s3'),
+          ),
+          staffSubmission('s4', attempt: 2, studentId: 'u2'),
+        ];
+      final c = _container([
+        submissionRepositoryProvider.overrideWithValue(submissions),
+      ]);
+      final provider = draftCountViewModelProvider('o1', 'a1');
+      c.listen(provider, (_, _) {});
+      final count = await c.read(provider.future);
+      expect(count.count, 2);
+      expect(count.ungraded, 1);
     });
 
     test('a failed recount returns null and keeps the error', () async {
@@ -608,8 +654,8 @@ void main() {
       await c.read(provider.notifier).delete('m1');
       expect(materials.deleted, ['m1']);
       expect(c.read(provider).errorMessage, isNull);
-      final page = await c.read(materialsViewModelProvider('o1').future);
-      expect(page.items.map((m) => m.id), ['m2']);
+      final list = await c.read(materialsViewModelProvider('o1').future);
+      expect(list.map((m) => m.id), ['m2']);
 
       materials.deleteResult = const Err(NotFoundFailure());
       await c.read(provider.notifier).delete('m9');
@@ -659,10 +705,10 @@ void main() {
         expect(input.instructions, 'Write.');
         expect(input.dueAt, due);
         expect(input.maxMark, 99.5);
-        final page = await container.read(
+        final list = await container.read(
           assignmentsViewModelProvider('o1').future,
         );
-        expect(page.items.map((a) => a.id), contains('a-new'));
+        expect(list.map((a) => a.id), contains('a-new'));
       },
     );
 

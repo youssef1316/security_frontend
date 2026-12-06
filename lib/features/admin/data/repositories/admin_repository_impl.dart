@@ -41,12 +41,20 @@ class AdminRepositoryImpl implements AdminRepository {
   );
 
   @override
-  Future<Result<void>> assignRole(String userId, Role role) =>
-      guard(() => _remote.assignRole(userId, role));
+  Future<Result<void>> assignRole(
+    String userId,
+    Role role, {
+    String? departmentId,
+  }) =>
+      guard(() => _remote.assignRole(userId, role, departmentId: departmentId));
 
   @override
   Future<Result<void>> revokeRole(String userId, Role role) =>
       guard(() => _remote.revokeRole(userId, role));
+
+  @override
+  Future<Result<void>> deleteUser(String userId) =>
+      guard(() => _remote.deleteUser(userId));
 
   @override
   Future<Result<IssuedPassword>> resetTemporaryPassword(String userId) =>

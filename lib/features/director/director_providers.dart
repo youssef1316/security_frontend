@@ -13,6 +13,7 @@ import 'domain/usecases/list_departments.dart';
 import 'domain/usecases/list_director_assignments.dart';
 import 'domain/usecases/list_offering_staff.dart';
 import 'domain/usecases/search_staff_directory.dart';
+import 'domain/usecases/set_passing_grade.dart';
 
 part 'director_providers.g.dart';
 
@@ -35,6 +36,10 @@ CreateCourse createCourse(Ref ref) =>
 @riverpod
 CreateOffering createOffering(Ref ref) =>
     CreateOffering(ref.watch(directorRepositoryProvider));
+
+@riverpod
+SetPassingGrade setPassingGrade(Ref ref) =>
+    SetPassingGrade(ref.watch(directorRepositoryProvider));
 
 @riverpod
 ListDirectorAssignments listDirectorAssignments(Ref ref) =>

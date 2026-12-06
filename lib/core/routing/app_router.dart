@@ -9,6 +9,7 @@ import '../../features/assignments/assignments_routes.dart';
 import '../../features/auth/auth_routes.dart';
 import '../../features/courses/courses_routes.dart';
 import '../../features/director/director_routes.dart';
+import '../../features/gradebook/gradebook_routes.dart';
 import '../../features/grades/grades_routes.dart';
 import '../../features/guidance/guidance_routes.dart';
 import '../../features/security/security_routes.dart';
@@ -44,6 +45,7 @@ GoRouter appRouter(Ref ref) {
       ...assignmentsRoutes,
       ...submissionsRoutes,
       ...gradesRoutes,
+      ...gradebookRoutes,
       ...directorRoutes,
       ...studentsAdminRoutes,
       ...adminRoutes,

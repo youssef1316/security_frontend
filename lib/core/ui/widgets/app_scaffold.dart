@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../app_theme.dart';
 import '../breakpoints.dart';
+import 'registry_rule.dart';
 
 /// One menu entry. [location] is the route path the entry opens.
 @immutable
@@ -58,7 +60,11 @@ int? selectedNavIndex(List<AppNavItem> items, String? currentLocation) {
 /// - with no [destinations] (for example the login page) there is neither;
 /// - with [onToggleRail], a menu button in the app bar hides or shows the
 ///   rail ([railVisible]); the drawer sizes are unchanged;
-/// - the browser tab title is "[title] · SecureLearn".
+/// - the browser tab title is "[title] · SecureLearn";
+/// - the app bar ends in the registry rule (a double hairline);
+/// - [railFooter] sits at the foot of the extended rail only (not on the
+///   compact rail, not in the drawer); [boardGround] paints the page ground
+///   in the board colour (the sign-in page).
 class AppScaffold extends StatelessWidget {
   const AppScaffold({
     super.key,
@@ -72,6 +78,8 @@ class AppScaffold extends StatelessWidget {
     this.actions = const [],
     this.floatingActionButton,
     this.drawerHeader,
+    this.railFooter,
+    this.boardGround = false,
   });
 
   final String title;
@@ -84,6 +92,8 @@ class AppScaffold extends StatelessWidget {
   final List<Widget> actions;
   final Widget? floatingActionButton;
   final Widget? drawerHeader;
+  final Widget? railFooter;
+  final bool boardGround;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +109,10 @@ class AppScaffold extends StatelessWidget {
 
     final content = FocusTraversalGroup(
       child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 16),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontal,
+          vertical: size == WindowSize.compact ? 16 : 24,
+        ),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -114,7 +127,11 @@ class AppScaffold extends StatelessWidget {
       title: '$title · SecureLearn',
       color: Theme.of(context).colorScheme.primary,
       child: Scaffold(
+        backgroundColor: boardGround
+            ? Theme.of(context).colorScheme.surfaceContainer
+            : null,
         appBar: AppBar(
+          bottom: const RegistryRule(),
           leading: canToggle
               ? IconButton(
                   icon: Icon(railVisible ? Icons.menu_open : Icons.menu),
@@ -142,6 +159,7 @@ class AppScaffold extends StatelessWidget {
                     items: destinations,
                     selected: selected,
                     extended: size == WindowSize.large,
+                    footer: railFooter,
                     onNavigate: onNavigate,
                   ),
                   const VerticalDivider(width: 1, thickness: 1),
@@ -179,17 +197,67 @@ class _NavDrawer extends StatelessWidget {
                 child: header,
               ),
             for (var i = 0; i < items.length; i++)
-              ListTile(
-                selected: i == selected,
-                leading: Icon(items[i].icon),
-                title: Text(items[i].label),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  onNavigate?.call(items[i]);
-                },
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _FocusRing(
+                  child: ListTile(
+                    selected: i == selected,
+                    leading: Icon(items[i].icon),
+                    title: Text(
+                      items[i].label,
+                      style: i == selected
+                          ? const TextStyle(fontWeight: FontWeight.w600)
+                          : null,
+                    ),
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      onNavigate?.call(items[i]);
+                    },
+                  ),
+                ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A 2 px petrol ring drawn inside a drawer tile while it has keyboard focus.
+/// A [ListTile] cannot draw a ring by itself.
+class _FocusRing extends StatefulWidget {
+  const _FocusRing({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_FocusRing> createState() => _FocusRingState();
+}
+
+class _FocusRingState extends State<_FocusRing> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final ring =
+        _focused &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (value) => setState(() => _focused = value),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(controlRadius),
+          border: Border.all(
+            color: ring
+                ? Theme.of(context).colorScheme.primary
+                : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: widget.child,
       ),
     );
   }
@@ -200,18 +268,20 @@ class _NavRail extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.extended,
+    required this.footer,
     required this.onNavigate,
   });
 
   final List<AppNavItem> items;
   final int? selected;
   final bool extended;
+  final Widget? footer;
   final ValueChanged<AppNavItem>? onNavigate;
 
   @override
   Widget build(BuildContext context) {
     // A rail does not scroll by itself: scroll it when the window is short.
-    return LayoutBuilder(
+    final rail = LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
@@ -234,6 +304,13 @@ class _NavRail extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (footer == null || !extended) return rail;
+    return Column(
+      children: [
+        Expanded(child: rail),
+        footer!,
+      ],
     );
   }
 }

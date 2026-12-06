@@ -6,7 +6,9 @@ import '../../../../core/error/failure_messages.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/validation/validators.dart';
 import '../../assignments_providers.dart';
+import '../../assignments_strings.dart';
 import '../../domain/assignment_rules.dart';
+import '../../domain/assignment_weights.dart';
 import '../../domain/entities/assignment.dart';
 import '../../domain/entities/assignment_input.dart';
 import 'assignment_detail_view_model.dart';
@@ -24,6 +26,8 @@ abstract class AssignmentFormState with _$AssignmentFormState {
     String? instructionsError,
     String? dueAtError,
     String? maxMarkError,
+    String? weightError,
+    String? weekError,
 
     /// A general message (403, 404, 429, network, server).
     String? errorMessage,
@@ -48,6 +52,9 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
     required String instructions,
     required DateTime? dueAt,
     required String maxMarkText,
+    bool isGraded = false,
+    String weightText = '',
+    int? weekNumber,
   }) async {
     if (state.submitting) return;
     final cleanTitle = title.trim();
@@ -61,16 +68,30 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
     );
     final dueError = dueAtError(dueAt);
     final markError = Validators.maxMark(maxMarkText);
+    // The weight of the other graded assignments is known when the list is
+    // loaded. When it is not, the server decides (`422`).
+    final others = ref.read(assignmentsViewModelProvider(offeringId)).value;
+    final weightError = isGraded
+        ? Validators.weightPercent(
+            weightText,
+            remaining: others == null
+                ? null
+                : remainingWeight(others, excludeId: assignmentId),
+          )
+        : null;
     if (titleError != null ||
         instructionsError != null ||
         dueError != null ||
         markError != null ||
+        weightError != null ||
         dueAt == null) {
       state = state.copyWith(
         titleError: titleError,
         instructionsError: instructionsError,
         dueAtError: dueError,
         maxMarkError: markError,
+        weightError: weightError,
+        weekError: null,
         errorMessage: null,
         saved: null,
       );
@@ -82,6 +103,9 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
       instructions: cleanInstructions.isEmpty ? null : cleanInstructions,
       dueAt: dueAt.toUtc(),
       maxMark: double.parse(maxMarkText.trim()),
+      isGraded: isGraded,
+      weightPercent: isGraded ? double.parse(weightText.trim()) : null,
+      weekNumber: weekNumber,
     );
     state = const AssignmentFormState(submitting: true);
     final link = ref.keepAlive();
@@ -107,7 +131,7 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
   }
 
   /// Clears the server error of one field ([field] is `title`,
-  /// `instructions`, `dueAt` or `maxMark`) when the user changes that field.
+  /// `instructions`, `dueAt`, `maxMark` or `weight`) when the user changes that field.
   /// A field that still shows a server error makes `FormState.validate()`
   /// fail, so Save would do nothing.
   void clearFieldError(String field) {
@@ -121,6 +145,8 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
         state = state.copyWith(dueAtError: null);
       case 'maxMark' when state.maxMarkError != null:
         state = state.copyWith(maxMarkError: null);
+      case 'weight' when state.weightError != null:
+        state = state.copyWith(weightError: null);
     }
   }
 
@@ -129,20 +155,40 @@ class AssignmentFormViewModel extends _$AssignmentFormViewModel {
     String? instructions;
     String? due;
     String? mark;
+    String? weight;
+    String? week;
+    String? general;
     if (failure is ValidationFailure) {
       title = messageFor(failure, 'title');
       instructions = messageFor(failure, 'instructions');
       due = messageFor(failure, 'dueAt');
       mark = messageFor(failure, 'maxMark');
+      weight = messageFor(failure, 'weightPercent');
+      week = messageFor(failure, 'weekNumber');
+      // 422: the graded weights would add up to more than 100%. It belongs
+      // under the weight field.
+      if (failure.code == 'assignment.weight_exceeds_total') {
+        weight = failure.userMessage;
+      }
+    } else if (failure is ConflictFailure) {
+      // 409: graded or weight changed after grades were published.
+      general = AssignmentsStrings.weightLocked;
     }
     final hasField =
-        title != null || instructions != null || due != null || mark != null;
+        title != null ||
+        instructions != null ||
+        due != null ||
+        mark != null ||
+        weight != null ||
+        week != null;
     return AssignmentFormState(
       titleError: title,
       instructionsError: instructions,
       dueAtError: due,
       maxMarkError: mark,
-      errorMessage: hasField ? null : failure.userMessage,
+      weightError: weight,
+      weekError: week,
+      errorMessage: hasField ? null : (general ?? failure.userMessage),
     );
   }
 }

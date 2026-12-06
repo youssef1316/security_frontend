@@ -32,6 +32,8 @@ class MaterialRepositoryImpl implements MaterialRepository {
     String offeringId, {
     String? title,
     DateTime? visibleFrom,
+    bool hidden = false,
+    int? week,
     required String filename,
     required Uint8List bytes,
     UploadProgress? onProgress,
@@ -40,10 +42,21 @@ class MaterialRepositoryImpl implements MaterialRepository {
       offeringId,
       title: title,
       visibleFrom: visibleFrom,
+      hidden: hidden,
+      week: week,
       filename: filename,
       bytes: bytes,
       onSendProgress: onProgress,
     )).toEntity(),
+  );
+
+  @override
+  Future<Result<void>> setVisibility(
+    String offeringId,
+    String materialId, {
+    required bool hidden,
+  }) => guard(
+    () => _remote.setMaterialVisibility(offeringId, materialId, hidden: hidden),
   );
 
   @override

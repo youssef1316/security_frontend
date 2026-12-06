@@ -22,6 +22,32 @@ void main() {
     }
   });
 
+  test('the semester and grading rule codes have their own messages', () {
+    expect(
+      const ValidationFailure(
+        {},
+        code: 'course_director.no_department',
+      ).userMessage,
+      contains('no department'),
+    );
+    expect(
+      const ValidationFailure(
+        {},
+        code: 'assignment.weight_exceeds_total',
+      ).userMessage,
+      'The graded weights of this offering would be more than 100%.',
+    );
+    expect(
+      const ConflictFailure(code: 'grade.ungraded_submissions').userMessage,
+      contains('no grade yet'),
+    );
+    // An unknown code still falls back to the generic message.
+    expect(
+      const ConflictFailure(code: 'something.new').userMessage,
+      conflictMessage,
+    );
+  });
+
   test('generic messages match the docs', () {
     expect(
       const NetworkFailure().userMessage,
@@ -128,6 +154,7 @@ void main() {
       'student.target_not_found',
       'staff.self_grading',
       'user.self_reset',
+      'user.delete_self',
       'user.inactive',
       'password.change_required',
       'report.too_large',

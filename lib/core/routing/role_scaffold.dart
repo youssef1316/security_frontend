@@ -8,6 +8,7 @@ import '../auth/role.dart';
 import '../auth/session_controller.dart';
 import '../auth/session_state.dart';
 import '../ui/widgets/app_scaffold.dart';
+import '../ui/widgets/rail_identity.dart';
 import 'nav_items.dart';
 import 'role_guard.dart';
 import 'routes.dart';
@@ -85,6 +86,9 @@ class RoleScaffold extends ConsumerWidget {
       railVisible: ref.watch(navRailVisibleProvider),
       onToggleRail: () => ref.read(navRailVisibleProvider.notifier).toggle(),
       floatingActionButton: floatingActionButton,
+      railFooter: selected == null
+          ? null
+          : RailIdentity(name: user.fullName, role: selected.label),
       drawerHeader: _DrawerHeader(
         user: user,
         roles: switchable,

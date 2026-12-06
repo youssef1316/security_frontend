@@ -2,6 +2,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../../core/error/result.dart';
 import '../../admin_providers.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/entities/admin_user.dart';
 
 part 'user_detail_view_model.g.dart';
@@ -15,10 +16,13 @@ class UserDetailViewModel extends _$UserDetailViewModel {
   int _request = 0;
 
   @override
-  Future<AdminUser> build(String userId) => _load(null);
+  Future<AdminUser> build(
+    String userId, {
+    AccountsScope scope = AccountsScope.admin,
+  }) => _load(null);
 
   Future<AdminUser> _load(String? emailHint) async {
-    final result = await ref.read(findAdminUserProvider)(
+    final result = await ref.read(findAdminUserProvider(scope: scope))(
       userId,
       emailHint: emailHint,
     );

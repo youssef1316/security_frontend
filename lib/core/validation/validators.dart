@@ -56,6 +56,31 @@ abstract final class Validators {
     return null;
   }
 
+  /// A passing grade: a number from 0 to 100, at most 2 decimals.
+  static String? passingGrade(String? v) {
+    final text = v?.trim() ?? '';
+    final number = _parseDecimal(text);
+    if (number == null) return 'Enter a number';
+    if (number < 0 || number > 100) return 'Must be between 0 and 100';
+    if (_decimals(text) > 2) return 'At most 2 decimal places';
+    return null;
+  }
+
+  /// The weight of a graded assignment: above 0 and at most 100, at most 2
+  /// decimals. [remaining] (the percent still free in the offering) is an
+  /// extra upper limit when it is known.
+  static String? weightPercent(String? v, {double? remaining}) {
+    final text = v?.trim() ?? '';
+    final number = _parseDecimal(text);
+    if (number == null) return 'Enter a number';
+    if (number <= 0 || number > 100) return 'Must be above 0 and at most 100';
+    if (_decimals(text) > 2) return 'At most 2 decimal places';
+    if (remaining != null && number > remaining + 0.0001) {
+      return 'Only ${_show(remaining < 0 ? 0 : remaining)}% is left';
+    }
+    return null;
+  }
+
   static String? courseCode(String? v) => _courseCodePattern.hasMatch(v ?? '')
       ? null
       : '2-20 uppercase letters or digits';

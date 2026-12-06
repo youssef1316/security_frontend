@@ -17,6 +17,7 @@ class DepartmentDropdown extends ConsumerWidget {
     this.allowNone = true,
     this.enabled = true,
     this.errorText,
+    this.label = AdminStrings.departmentLabel,
   });
 
   /// The chosen department id, or null for none.
@@ -28,6 +29,9 @@ class DepartmentDropdown extends ConsumerWidget {
   final bool allowNone;
   final bool enabled;
   final String? errorText;
+
+  /// The field label; "Department" when a department is required.
+  final String label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,7 +65,7 @@ class DepartmentDropdown extends ConsumerWidget {
       isExpanded: true,
       forceErrorText: errorText,
       decoration: InputDecoration(
-        labelText: AdminStrings.departmentLabel,
+        labelText: label,
         helperText: value != null && !known
             ? AdminStrings.departmentUnknown
             : null,

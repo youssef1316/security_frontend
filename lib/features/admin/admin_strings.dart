@@ -29,12 +29,16 @@ abstract final class AdminStrings {
   static const String emailLabel = 'Email';
   static const String fullNameLabel = 'Full name';
   static const String roleLabel = 'Role (optional)';
+  static const String createDirectorTitle = 'Create a Course Director?';
+  static const String createDirectorConfirm = 'Create and hand over';
   static const String noRole = 'No role';
   static const String universityIdLabel = 'University ID (optional)';
   static const String universityIdHelp =
       'Letters, digits, dot, underscore and hyphen. Up to '
       '$universityIdMaxLength characters.';
   static const String departmentLabel = 'Department (optional)';
+  static const String departmentRequiredLabel = 'Department';
+  static const String departmentRequired = 'Choose a department.';
   static const String noDepartment = 'No department';
   static const String departmentsFailed = 'Departments could not be loaded.';
   static const String retry = 'Try again';
@@ -102,13 +106,33 @@ abstract final class AdminStrings {
       'You cannot reset your own temporary password. Ask another System '
       'Admin, or change it on your account page.';
   static const String activated = 'Account activated.';
+
+  // Delete account
+  static const String deleteAccount = 'Delete account';
+  static const String deleteTitle = 'Delete this account?';
+  static const String deleteConfirm = 'Delete account';
+  static const String accountDeleted = 'Account deleted.';
+  static const String deleteCannotUndo =
+      'This cannot be undone. Their roles and sessions end, and the email '
+      'and university ID can never be used again. Their records and audit '
+      'history stay.';
+  static const String userNotFound =
+      'This user was not found. They may already be deleted.';
+  static const String deleteDirectsOfferings =
+      'This user is still the course director of active offerings. Hand '
+      'them over to another course director first.';
+  static const String lastAdminDelete =
+      'You cannot delete the last active System Admin.';
+  static const String departmentRequiredForDirector =
+      'A Course Director needs a department. Choose one.';
   static const String deactivatedNotice = 'Account deactivated.';
 
   // Privileged roles
   static const String rolesTitle = 'Privileged roles';
   static const String rolesNote =
-      'Student, TA and Lecturer roles are managed by course directors and '
-      'the students admin.';
+      'Student and TA roles, and roles held on one course, are managed by '
+      'course directors and the students admin. A Course Director can also '
+      'be a Lecturer.';
   static const String otherRoles = 'Other roles (read only)';
   static const String noOtherRoles = 'None.';
   static const String noPrivilegedRoles = 'No privileged role is assigned.';
@@ -118,6 +142,18 @@ abstract final class AdminStrings {
   static const String assignTitle = 'Assign this role?';
   static const String removeTitle = 'Remove this role?';
   static const String removeMessage = 'Their sessions end right away.';
+  static const String removeLecturerWarning =
+      'This also ends all their Lecturer assignments on courses.';
+  static const String courseDirectorHandoverWarning =
+      'Active offerings of this department (the ones that have not ended) '
+      'will be handed over to this user. The current course director of '
+      'the department will lose them.';
+  static const String courseDirectorDepartmentNote =
+      'The user\'s department is set to the department you choose.';
+  static const String createDirectorWarning =
+      'Active offerings of this department (the ones that have not ended) '
+      'will be handed over to this new director. The current course director '
+      'of the department will lose them.';
   static const String roleAssigned = 'Role assigned.';
   static const String roleRemoved = 'Role removed.';
 
@@ -132,9 +168,13 @@ abstract final class AdminStrings {
   static const String roleAlreadyAssigned = 'This user already has this role.';
   static const String roleAssignConflict =
       'This user already has this role, or is deactivated.';
+  static const String courseDirectorEnrolledStudent =
+      'This user is enrolled as a student on an active offering of this '
+      'department, so they cannot become its course director.';
   static const String roleNotHeld = 'This user does not have this role.';
   static const String roleNotAssignable =
-      'This role cannot be assigned or removed here.';
+      'Only Course Director, Lecturer, Students Admin and System Admin can be '
+      'assigned or removed here.';
   static const String roleNotFound = 'This role was not found.';
 
   /// "1 session ended." or "3 sessions ended."
@@ -149,6 +189,18 @@ abstract final class AdminStrings {
 
   static String removeRoleMessage(String name, String role) =>
       'Remove the role $role from $name? $removeMessage';
+
+  static String removeLecturerMessage(String name) =>
+      'Remove the role Lecturer from $name? $removeLecturerWarning '
+      '$removeMessage';
+
+  static String deleteMessage(String name) =>
+      'Delete the account of $name? $deleteCannotUndo';
+
+  /// [department] is server text: only ever shown with `Text`.
+  static String createDirectorMessage(String name, String department) =>
+      'Create $name as Course Director of $department? '
+      '$createDirectorWarning';
 
   static String textProblem(TextProblem problem, {required int max}) =>
       switch (problem) {
@@ -167,7 +219,15 @@ abstract final class AdminStrings {
 /// [self] is true when the action is about the signed-in user (it changes the
 /// last-System-Admin wording). [conflict] replaces the generic text of a `409`
 /// without a known code (for example "already held, or deactivated").
-String adminMessage(Failure failure, {bool self = false, String? conflict}) {
+///
+/// [deleting] is true for the delete-account action: it gives the delete
+/// wording to the last-System-Admin and not-found answers.
+String adminMessage(
+  Failure failure, {
+  bool self = false,
+  String? conflict,
+  bool deleting = false,
+}) {
   switch (failure) {
     case ConflictFailure(:final code):
       switch (code) {
@@ -180,15 +240,22 @@ String adminMessage(Failure failure, {bool self = false, String? conflict}) {
         case 'user.last_system_admin':
           return AdminStrings.lastAdminDeactivate;
         case 'role.last_system_admin':
+          if (deleting) return AdminStrings.lastAdminDelete;
           return self
               ? AdminStrings.lastAdminRemoveSelf
               : AdminStrings.lastAdminRemove;
+        case 'user.directs_active_offerings':
+          return AdminStrings.deleteDirectsOfferings;
         case 'role.already_assigned':
           return AdminStrings.roleAlreadyAssigned;
+        case 'course_director.enrolled_student':
+          return AdminStrings.courseDirectorEnrolledStudent;
       }
       if (conflict != null && !codeMessages.containsKey(code)) return conflict;
     case NotFoundFailure(:final code):
       switch (code) {
+        case 'user.not_found' when deleting:
+          return AdminStrings.userNotFound;
         case 'role.not_assigned':
           return AdminStrings.roleNotHeld;
         case 'role.not_found':
@@ -200,6 +267,8 @@ String adminMessage(Failure failure, {bool self = false, String? conflict}) {
           return AdminStrings.roleNotAssignable;
         case 'department.not_found':
           return AdminStrings.departmentNotFound;
+        case 'department.required':
+          return AdminStrings.departmentRequiredForDirector;
       }
     default:
       break;

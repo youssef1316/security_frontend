@@ -14,13 +14,16 @@ import 'package:frontend/features/director/director_providers.dart';
 import 'package:frontend/features/director/director_strings.dart';
 import 'package:frontend/features/director/domain/entities/course.dart';
 import 'package:frontend/features/director/domain/entities/staff.dart';
+import 'package:frontend/features/director/domain/semester.dart';
 import 'package:frontend/features/director/presentation/viewmodels/assign_staff_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/create_course_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/create_offering_view_model.dart';
+import 'package:frontend/features/director/presentation/viewmodels/course_department_provider.dart';
 import 'package:frontend/features/director/presentation/viewmodels/directed_offerings_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/director_assignment_detail_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/end_staff_assignment_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/offering_staff_view_model.dart';
+import 'package:frontend/features/director/presentation/viewmodels/passing_grade_view_model.dart';
 import 'package:frontend/features/director/presentation/viewmodels/staff_search_view_model.dart';
 import 'package:frontend/features/grades/domain/entities/submission_grade.dart';
 import 'package:frontend/features/grades/grades_providers.dart';
@@ -29,6 +32,7 @@ import 'package:frontend/features/submissions/presentation/viewmodels/assignment
 import 'package:frontend/features/submissions/submissions_providers.dart';
 
 import '../../support/fakes.dart';
+import '../../support/harness.dart' show makeUser;
 import '../student_support.dart';
 import 'director_support.dart';
 
@@ -271,7 +275,6 @@ void main() {
       String title = ' Intro ',
       String credits = '15',
       String description = '',
-      String? department = 'd1',
       String? programme,
     }) => container
         .read(provider.notifier)
@@ -280,7 +283,6 @@ void main() {
           title: title,
           creditsText: credits,
           description: description,
-          departmentId: department,
           programmeId: programme,
         );
 
@@ -296,7 +298,6 @@ void main() {
         expect(input.title, 'Intro');
         expect(input.credits, 15);
         expect(input.description, 'About');
-        expect(input.departmentId, 'd1');
         expect(input.programmeId, 'p1');
       },
     );
@@ -307,13 +308,12 @@ void main() {
     });
 
     test('the fields are checked first', () async {
-      await submit(code: 'c', title: ' ', credits: '0', department: null);
+      await submit(code: 'c', title: ' ', credits: '0');
       final state = container.read(provider);
       expect(repo.courses, isEmpty);
       expect(state.codeError, isNotNull);
       expect(state.titleError, 'Title is required');
       expect(state.creditsError, 'Between 1 and 120');
-      expect(state.departmentError, 'Choose a department');
       await submit(credits: '121');
       expect(container.read(provider).creditsError, 'Between 1 and 120');
       await submit(title: 'x' * 201);
@@ -336,13 +336,11 @@ void main() {
 
     test('400 field errors go under the fields', () async {
       repo.createCourseFailure = const ValidationFailure({
-        'departmentId': ['The department does not exist.'],
         'programmeId': ['The programme does not belong to this department.'],
         'title': ['Bad title.'],
       });
       await submit();
       final state = container.read(provider);
-      expect(state.departmentError, 'The department does not exist.');
       expect(
         state.programmeError,
         'The programme does not belong to this department.',
@@ -363,6 +361,18 @@ void main() {
       expect(container.read(provider).errorMessage, contains('Cannot reach'));
     });
 
+    test('422 no department is a clear message (not a field error)', () async {
+      repo.createCourseFailure = const ValidationFailure(
+        {},
+        code: 'course_director.no_department',
+      );
+      await submit();
+      final state = container.read(provider);
+      expect(state.errorMessage, contains('no department'));
+      expect(state.codeError, isNull);
+      expect(state.createdCourseId, isNull);
+    });
+
     test('a second submit while one runs is ignored', () async {
       final gate = Completer<void>();
       final slow = _SlowDirector(repo, gate.future);
@@ -377,7 +387,6 @@ void main() {
             title: 'Intro',
             creditsText: '15',
             description: '',
-            departmentId: 'd1',
             programmeId: null,
           );
       await settleMicrotasks();
@@ -389,7 +398,6 @@ void main() {
             title: 'Other',
             creditsText: '15',
             description: '',
-            departmentId: 'd1',
             programmeId: null,
           );
       gate.complete();
@@ -417,62 +425,48 @@ void main() {
 
     Future<void> submit({
       String year = ' 2026/27 ',
-      String? term = 'Term 1',
-      DateTime? start,
-      DateTime? end,
+      Semester? semester = Semester.semester1,
+      String passingGrade = '50',
     }) => container
         .read(provider.notifier)
         .submit(
           academicYear: year,
-          term: term,
-          startDate: start ?? DateTime.utc(2026, 9, 1),
-          endDate: end ?? DateTime.utc(2027, 1, 31),
+          semester: semester,
+          passingGradeText: passingGrade,
         );
 
     test('201 is created, the director list reloads and the session is '
         'read again', () async {
-      await submit();
+      await submit(passingGrade: ' 62.5 ');
       expect(container.read(provider).created, isTrue);
       final (courseId, input) = repo.offerings.single;
       expect(courseId, 'c1');
       expect(input.academicYear, '2026/27');
-      expect(input.term, 'Term 1');
-      expect(input.startDate, DateTime.utc(2026, 9, 1));
+      expect(input.semester, Semester.semester1);
+      expect(input.passingGrade, 62.5);
       expect(session.refreshes, 1);
     });
 
     test('the fields are checked first', () async {
-      await submit(year: '2026/28', term: null);
-      var state = container.read(provider);
+      await submit(year: '2026/28', semester: null);
+      final state = container.read(provider);
       expect(state.academicYearError, isNotNull);
-      expect(state.termError, 'Choose a term');
+      expect(state.termError, 'Choose a semester');
       await submit(year: 'abc');
       expect(container.read(provider).academicYearError, isNotNull);
-      await submit(term: 'Winter!!');
-      expect(container.read(provider).termError, 'Choose a term');
       expect(repo.offerings, isEmpty);
-      // The end must not be before the start; the same day is fine.
-      await submit(end: DateTime.utc(2026, 8, 31));
-      state = container.read(provider);
-      expect(state.endDateError, DirectorStrings.endBeforeStart);
-      expect(repo.offerings, isEmpty);
-      await submit(end: DateTime.utc(2026, 9, 1));
-      expect(repo.offerings, hasLength(1));
     });
 
-    test('a missing date is refused', () async {
-      await container
-          .read(provider.notifier)
-          .submit(
-            academicYear: '2026/27',
-            term: 'Term 1',
-            startDate: null,
-            endDate: null,
-          );
-      final state = container.read(provider);
-      expect(state.startDateError, 'Choose a date');
-      expect(state.endDateError, 'Choose a date');
+    test('the passing grade must be a number from 0 to 100', () async {
+      await submit(passingGrade: '101');
+      expect(container.read(provider).passingGradeError, isNotNull);
+      await submit(passingGrade: '');
+      expect(container.read(provider).passingGradeError, 'Enter a number');
+      await submit(passingGrade: '-5');
+      expect(container.read(provider).passingGradeError, isNotNull);
       expect(repo.offerings, isEmpty);
+      await submit(passingGrade: '0');
+      expect(repo.offerings.single.$2.passingGrade, 0);
     });
 
     test('409 is a clear message', () async {
@@ -503,12 +497,12 @@ void main() {
     test('400 field errors go under the fields', () async {
       repo.createOfferingFailure = const ValidationFailure({
         'academicYear': ['Wrong year.'],
-        'endDate': ['Too early.'],
+        'passingGrade': ['Too high.'],
       });
       await submit();
       final state = container.read(provider);
       expect(state.academicYearError, 'Wrong year.');
-      expect(state.endDateError, 'Too early.');
+      expect(state.passingGradeError, 'Too high.');
       expect(state.errorMessage, isNull);
     });
   });
@@ -804,6 +798,117 @@ void main() {
         'You do not have permission to do this.',
       );
       expect(c.read(provider).results, isNull);
+    });
+  });
+
+  group('PassingGradeViewModel', () {
+    late FakeDirectorRepository repo;
+    late ProviderContainer container;
+    final provider = passingGradeViewModelProvider('o1');
+
+    setUp(() {
+      repo = FakeDirectorRepository();
+      container = _container([
+        directorRepositoryProvider.overrideWithValue(repo),
+        offeringRepositoryProvider.overrideWithValue(FakeOfferingRepository()),
+      ]);
+      container.listen(provider, (_, _) {});
+    });
+
+    test(
+      'a valid number is sent as a PATCH and the dialog may close',
+      () async {
+        await container.read(provider.notifier).submit(' 65.5 ');
+        expect(repo.passingGrades.single, ('o1', 65.5));
+        expect(container.read(provider).saved, isTrue);
+      },
+    );
+
+    test('a number outside 0 to 100 is not sent', () async {
+      await container.read(provider.notifier).submit('120');
+      expect(container.read(provider).passingGradeError, isNotNull);
+      await container.read(provider.notifier).submit('abc');
+      expect(container.read(provider).passingGradeError, 'Enter a number');
+      expect(repo.passingGrades, isEmpty);
+      expect(container.read(provider).saved, isFalse);
+    });
+
+    test('400 goes under the field, 403 is a fixed message', () async {
+      repo.passingGradeFailure = const ValidationFailure({
+        'passingGrade': ['Must be between 0 and 100.'],
+      });
+      await container.read(provider.notifier).submit('50');
+      expect(
+        container.read(provider).passingGradeError,
+        'Must be between 0 and 100.',
+      );
+      repo.passingGradeFailure = const ForbiddenFailure();
+      await container.read(provider.notifier).submit('50');
+      expect(
+        container.read(provider).errorMessage,
+        'You do not have permission to do this.',
+      );
+      expect(container.read(provider).saved, isFalse);
+    });
+  });
+
+  group('courseDepartmentProvider', () {
+    test('is the signed-in director\'s own department', () {
+      final c = _container([
+        sessionControllerProvider.overrideWith(
+          () => FakeSessionController(
+            SessionSignedIn(
+              makeUser(departmentId: 'd1', departmentName: 'Computer Science'),
+            ),
+          ),
+        ),
+      ]);
+      expect(
+        c.read(courseDepartmentProvider),
+        const CourseDepartment(id: 'd1', name: 'Computer Science'),
+      );
+    });
+
+    test('is null when the user has no department', () {
+      final c = _container([
+        sessionControllerProvider.overrideWith(
+          () => FakeSessionController(SessionSignedIn(makeUser())),
+        ),
+      ]);
+      expect(c.read(courseDepartmentProvider), isNull);
+    });
+  });
+
+  group('Semester', () {
+    test('Semester 1 is 15 Sep to 15 Dec of the first year', () {
+      expect(
+        Semester.semester1.datesFor('2026/27'),
+        SemesterDates(DateTime.utc(2026, 9, 15), DateTime.utc(2026, 12, 15)),
+      );
+    });
+
+    test('Semester 2 is 15 Jan to 15 Apr of the second year', () {
+      expect(
+        Semester.semester2.datesFor('2026/27'),
+        SemesterDates(DateTime.utc(2027, 1, 15), DateTime.utc(2027, 4, 15)),
+      );
+      // The century turn: 2099/00 has its second semester in 2100.
+      expect(
+        Semester.semester2.datesFor('2099/00'),
+        SemesterDates(DateTime.utc(2100, 1, 15), DateTime.utc(2100, 4, 15)),
+      );
+    });
+
+    test('an invalid academic year has no dates', () {
+      expect(Semester.semester1.datesFor('2026/28'), isNull);
+      expect(Semester.semester1.datesFor('2026'), isNull);
+      expect(Semester.semester2.datesFor(''), isNull);
+    });
+
+    test('the API names are exactly Semester 1 and Semester 2', () {
+      expect(Semester.fromApi('Semester 1'), Semester.semester1);
+      expect(Semester.fromApi('Semester 2'), Semester.semester2);
+      expect(Semester.fromApi('Term 1'), isNull);
     });
   });
 

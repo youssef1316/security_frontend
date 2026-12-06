@@ -99,7 +99,7 @@ void main() {
           ),
         ]),
       );
-      await app.pump(tester, '/offerings/o1/assignments');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('Future work'), findsOneWidget);
       expect(find.text('Past work'), findsOneWidget);
       expect(find.text(formatDateTime(due)), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
 
     testWidgets('opening an assignment shows its detail', (tester) async {
       final app = studentApp();
-      await app.pump(tester, '/offerings/o1/assignments');
+      await app.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('Open'));
       expect(app.location, '/offerings/o1/assignments/a1');
       expect(find.text('Write 500 words.'), findsOneWidget);
@@ -121,8 +121,8 @@ void main() {
       final app = StudentApp(
         offerings: FakeOfferingRepository(student: [offering('o1')]),
       );
-      await app.pump(tester, '/offerings/o1/assignments');
-      expect(find.text('There are no assignments yet.'), findsOneWidget);
+      await app.pump(tester, '/offerings/o1/weeks/general');
+      expect(find.text('No assignments in this week.'), findsOneWidget);
     });
   });
 
@@ -293,8 +293,9 @@ void main() {
       expect(find.text('Attempt:'), findsOneWidget);
       expect(find.text('1'), findsWidgets);
       expect(find.text('Late'), findsWidgets);
-      expect(find.text('0123456789ab'), findsWidgets);
-      expect(find.byTooltip('Copy SHA-256'), findsOneWidget);
+      expect(find.text('SHA-256:'), findsNothing);
+      expect(find.text('0123456789ab'), findsNothing);
+      expect(find.byTooltip('Copy SHA-256'), findsNothing);
     });
 
     testWidgets('choosing a file and pressing Submit shows the receipt', (
@@ -371,7 +372,7 @@ void main() {
         );
         await app.pump(tester, '/offerings/o1/assignments/a1', width: width);
         expect(tester.takeException(), isNull);
-        await app.pump(tester, '/offerings/o1/assignments', width: width);
+        await app.pump(tester, '/offerings/o1/weeks/general', width: width);
         expect(tester.takeException(), isNull);
       });
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../utils/date_format.dart';
+import '../app_theme.dart';
 
 /// Shows a secret (for example a temporary password) exactly once.
 ///
@@ -87,18 +88,15 @@ class _OneTimeSecretDialogState extends State<_OneTimeSecretDialog> {
               DecoratedBox(
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(controlRadius),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: SelectableText(
                     widget.secret,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      // Only Roboto is bundled (FD9), so on CanvasKit this can
-                      // fall back to it; the text is still selectable.
-                      fontFamily: 'monospace',
-                      fontFamilyFallback: const ['Courier New', 'Roboto'],
-                    ),
+                    // A real bundled monospace face (FD9), so `I l 1` and
+                    // `O 0` cannot be confused when it is read aloud.
+                    style: theme.registry.secret,
                   ),
                 ),
               ),

@@ -7,6 +7,7 @@ import '../../../../core/error/result.dart';
 import '../../../../core/validation/validators.dart';
 import '../../admin_providers.dart';
 import '../../admin_strings.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/admin_rules.dart';
 import '../../domain/entities/issued_password.dart';
 import '../../domain/entities/new_account_input.dart';
@@ -31,7 +32,9 @@ abstract class CreateAccountState with _$CreateAccountState {
   }) = _CreateAccountState;
 }
 
-/// Creates an account (`POST /api/admin/users`).
+/// Creates an account (`POST /api/admin/users`). A Course Director needs a
+/// department: the form checks it here, and the server answers
+/// `department.required` or `department.not_found` when it disagrees.
 ///
 /// The temporary password of the `201` answer is returned from [submit] and
 /// nowhere else: this state has no field for it, so no provider keeps it. The
@@ -39,7 +42,8 @@ abstract class CreateAccountState with _$CreateAccountState {
 @riverpod
 class CreateAccountViewModel extends _$CreateAccountViewModel {
   @override
-  CreateAccountState build() => const CreateAccountState();
+  CreateAccountState build({AccountsScope scope = AccountsScope.admin}) =>
+      const CreateAccountState();
 
   /// Checks the fields (early feedback only, the server checks again) and
   /// sends them. Empty optional fields are left out of the request. Returns
@@ -53,6 +57,69 @@ class CreateAccountViewModel extends _$CreateAccountViewModel {
     required String? departmentId,
   }) async {
     if (state.submitting) return null;
+    if (!validate(
+      email: email,
+      fullName: fullName,
+      marker: marker,
+      universityId: universityId,
+      departmentId: departmentId,
+    )) {
+      return null;
+    }
+    final cleanEmail = email.trim();
+    final cleanName = fullName.trim();
+    final cleanUniversityId = universityId.trim();
+    final input = NewAccountInput(
+      email: cleanEmail,
+      fullName: cleanName,
+      // The Students Admin cannot choose: the server always gives Student.
+      marker: scope.canChooseMarker ? marker : null,
+      universityId: cleanUniversityId.isEmpty ? null : cleanUniversityId,
+      departmentId: _department(departmentId),
+    );
+    state = const CreateAccountState(submitting: true);
+    final link = ref.keepAlive();
+    try {
+      final result = await ref.read(createUserProvider(scope: scope))(input);
+      switch (result) {
+        case Ok(:final value):
+          if (ref.mounted) {
+            state = const CreateAccountState();
+            // The newest account is on page 1: start the list again there.
+            ref.invalidate(usersListViewModelProvider(scope: scope));
+          }
+          return value;
+        case Err(:final failure):
+          if (ref.mounted) state = _failed(failure);
+          return null;
+      }
+    } finally {
+      link.close();
+    }
+  }
+
+  /// Whether the form creates a Course Director: that choice needs a
+  /// department, and hands over the department's active offerings.
+  bool needsDepartment(AccountMarker? marker) =>
+      scope.canChooseMarker && marker == AccountMarker.courseDirector;
+
+  String? _department(String? id) {
+    final value = id?.trim();
+    return value == null || value.isEmpty ? null : value;
+  }
+
+  /// Checks the fields (early feedback only, the server checks again) and
+  /// shows the problems in the state. Returns true when nothing is wrong. The
+  /// form calls it before the hand-over confirmation, so the admin is never
+  /// asked to confirm a form that cannot be sent.
+  bool validate({
+    required String email,
+    required String fullName,
+    required AccountMarker? marker,
+    required String universityId,
+    required String? departmentId,
+  }) {
+    if (state.submitting) return false;
     final cleanEmail = email.trim();
     final cleanName = fullName.trim();
     final cleanUniversityId = universityId.trim();
@@ -71,43 +138,23 @@ class CreateAccountViewModel extends _$CreateAccountViewModel {
             universityProblem,
             max: universityIdMaxLength,
           );
+    final departmentError =
+        needsDepartment(marker) && _department(departmentId) == null
+        ? AdminStrings.departmentRequiredForDirector
+        : null;
     if (emailError != null ||
         fullNameError != null ||
-        universityIdError != null) {
+        universityIdError != null ||
+        departmentError != null) {
       state = CreateAccountState(
         emailError: emailError,
         fullNameError: fullNameError,
         universityIdError: universityIdError,
+        departmentError: departmentError,
       );
-      return null;
+      return false;
     }
-
-    final input = NewAccountInput(
-      email: cleanEmail,
-      fullName: cleanName,
-      marker: marker,
-      universityId: cleanUniversityId.isEmpty ? null : cleanUniversityId,
-      departmentId: departmentId,
-    );
-    state = const CreateAccountState(submitting: true);
-    final link = ref.keepAlive();
-    try {
-      final result = await ref.read(createUserProvider)(input);
-      switch (result) {
-        case Ok(:final value):
-          if (ref.mounted) {
-            state = const CreateAccountState();
-            // The newest account is on page 1: start the list again there.
-            ref.invalidate(usersListViewModelProvider);
-          }
-          return value;
-        case Err(:final failure):
-          if (ref.mounted) state = _failed(failure);
-          return null;
-      }
-    } finally {
-      link.close();
-    }
+    return true;
   }
 
   /// Clears the server error of one field when the user changes that field
@@ -152,9 +199,11 @@ class CreateAccountViewModel extends _$CreateAccountViewModel {
       email = messageFor(failure, 'email');
       fullName = messageFor(failure, 'fullName');
       universityId = messageFor(failure, 'universityId');
-      department = failure.code == 'department.not_found'
-          ? AdminStrings.departmentNotFound
-          : messageFor(failure, 'departmentId');
+      department = switch (failure.code) {
+        'department.not_found' => AdminStrings.departmentNotFound,
+        'department.required' => AdminStrings.departmentRequiredForDirector,
+        _ => messageFor(failure, 'departmentId'),
+      };
       role = messageFor(failure, 'role');
     }
     final hasField =

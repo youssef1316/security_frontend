@@ -5,6 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../../core/error/result.dart';
 import '../../../../core/network/paged.dart';
 import '../../admin_providers.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/admin_rules.dart';
 import '../../domain/entities/admin_user.dart';
 import 'users_search_view_model.dart';
@@ -19,16 +20,16 @@ class UsersListViewModel extends _$UsersListViewModel {
   int _page = 1;
 
   @override
-  Future<Paged<AdminUser>> build() {
+  Future<Paged<AdminUser>> build({AccountsScope scope = AccountsScope.admin}) {
     _page = 1;
     final query = ref.watch(
-      usersSearchViewModelProvider.select((s) => s.query),
+      usersSearchViewModelProvider(scope: scope).select((s) => s.query),
     );
     return _load(query, 1);
   }
 
   Future<Paged<AdminUser>> _load(String query, int page) async {
-    final result = await ref.read(listUsersProvider)(
+    final result = await ref.read(listUsersProvider(scope: scope))(
       query: query.isEmpty ? null : query,
       page: page,
       pageSize: usersPageSize,
@@ -39,7 +40,8 @@ class UsersListViewModel extends _$UsersListViewModel {
     };
   }
 
-  String get _query => ref.read(usersSearchViewModelProvider).query;
+  String get _query =>
+      ref.read(usersSearchViewModelProvider(scope: scope)).query;
 
   Future<void> goToPage(int page) async {
     if (page < 1) return;

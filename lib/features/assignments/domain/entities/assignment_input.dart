@@ -7,6 +7,9 @@ final class AssignmentInput {
     required this.dueAt,
     required this.maxMark,
     this.instructions,
+    this.isGraded = false,
+    this.weightPercent,
+    this.weekNumber,
   });
 
   final String title;
@@ -15,4 +18,13 @@ final class AssignmentInput {
   final String? instructions;
   final DateTime dueAt;
   final double maxMark;
+
+  /// When false, [weightPercent] must be null.
+  final bool isGraded;
+
+  /// Above 0 and at most 100 when graded, null when ungraded.
+  final double? weightPercent;
+
+  /// 1 to 12, or null for "General".
+  final int? weekNumber;
 }

@@ -16,6 +16,10 @@ abstract interface class DirectorRepository {
   /// `POST /api/courses/{courseId}/offerings`: `201`.
   Future<Result<void>> createOffering(String courseId, OfferingInput input);
 
+  /// `PATCH /api/director/offerings/{offeringId}/passing-grade` with
+  /// `{passingGrade}` (0 to 100).
+  Future<Result<void>> setPassingGrade(String offeringId, double passingGrade);
+
   /// `GET /api/director/offerings/{offeringId}/assignments` (D98).
   Future<Result<Paged<DirectorAssignment>>> listAssignments(
     String offeringId, {

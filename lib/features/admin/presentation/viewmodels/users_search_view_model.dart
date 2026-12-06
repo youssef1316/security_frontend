@@ -4,6 +4,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../admin_strings.dart';
+import '../../domain/accounts_scope.dart';
 import '../../domain/admin_rules.dart';
 
 part 'users_search_view_model.freezed.dart';
@@ -26,7 +27,8 @@ abstract class UsersSearchState with _$UsersSearchState {
   }) = _UsersSearchState;
 }
 
-/// The debounced search box of the user list. The list watches [query]: a new
+/// The debounced search box of the user list (one per [AccountsScope]: the
+/// System Admin's and the Students Admin's boxes do not share their text). The list watches [query]: a new
 /// query starts again at page 1. A text of more than 100 characters, or with a
 /// control character, is refused here and never sent.
 @riverpod
@@ -34,7 +36,7 @@ class UsersSearchViewModel extends _$UsersSearchViewModel {
   Timer? _timer;
 
   @override
-  UsersSearchState build() {
+  UsersSearchState build({AccountsScope scope = AccountsScope.admin}) {
     ref.onDispose(() => _timer?.cancel());
     return const UsersSearchState();
   }

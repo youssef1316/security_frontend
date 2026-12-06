@@ -4,16 +4,19 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/error/failure.dart';
+import 'package:frontend/core/error/result.dart';
 import 'package:frontend/core/validation/validators.dart';
 import 'package:frontend/features/announcements/data/datasources/announcement_remote_data_source.dart';
 import 'package:frontend/features/announcements/data/models/announcement_request_dto.dart';
 import 'package:frontend/features/announcements/data/repositories/offering_announcement_repository_impl.dart';
 import 'package:frontend/features/assignments/data/datasources/assignment_remote_data_source.dart';
+import 'package:frontend/features/assignments/data/models/assignment_dto.dart';
 import 'package:frontend/features/assignments/data/models/assignment_request_dto.dart';
 import 'package:frontend/features/assignments/data/repositories/assignment_repository_impl.dart';
 import 'package:frontend/features/assignments/domain/assignment_rules.dart';
 import 'package:frontend/features/assignments/domain/entities/assignment_input.dart';
 import 'package:frontend/features/courses/data/datasources/course_remote_data_source.dart';
+import 'package:frontend/features/courses/data/models/material_dto.dart';
 import 'package:frontend/features/courses/data/models/offering_dtos.dart';
 import 'package:frontend/features/courses/data/repositories/material_repository_impl.dart';
 import 'package:frontend/features/grades/data/datasources/grade_remote_data_source.dart';
@@ -110,22 +113,36 @@ void main() {
     });
 
     test('the assignment body is exactly {title, instructions, dueAt, '
-        'maxMark}', () {
+        'maxMark, isGraded, weightPercent, weekNumber}', () {
       final input = AssignmentInput(
         title: 'Essay',
         instructions: 'Write.',
         dueAt: DateTime.utc(2026, 12, 1, 12),
         maxMark: 99.99,
+        isGraded: true,
+        weightPercent: 25.5,
+        weekNumber: 3,
       );
       final json = AssignmentRequestDto.fromInput(input).toJson();
       expect(
         json.keys,
-        unorderedEquals(['title', 'instructions', 'dueAt', 'maxMark']),
+        unorderedEquals([
+          'title',
+          'instructions',
+          'dueAt',
+          'maxMark',
+          'isGraded',
+          'weightPercent',
+          'weekNumber',
+        ]),
       );
       expect(json['title'], 'Essay');
       expect(json['instructions'], 'Write.');
       expect(json['dueAt'], '2026-12-01T12:00:00.000Z');
       expect(json['maxMark'], 99.99);
+      expect(json['isGraded'], isTrue);
+      expect(json['weightPercent'], 25.5);
+      expect(json['weekNumber'], 3);
       // A local time is sent as UTC.
       final local = DateTime(2026, 12, 1, 12);
       final sent = AssignmentRequestDto.fromInput(
@@ -134,6 +151,23 @@ void main() {
       expect(sent['dueAt'], local.toUtc().toIso8601String());
       expect((sent['dueAt']! as String).endsWith('Z'), isTrue);
       expect(sent['instructions'], isNull);
+      // Ungraded: no weight and no week (General), as explicit nulls.
+      expect(sent['isGraded'], isFalse);
+      expect(sent['weightPercent'], isNull);
+      expect(sent['weekNumber'], isNull);
+    });
+
+    test('an ungraded assignment never sends a weight', () {
+      final json = AssignmentRequestDto.fromInput(
+        AssignmentInput(
+          title: 't',
+          dueAt: DateTime.utc(2026),
+          maxMark: 1,
+          weightPercent: 30,
+        ),
+      ).toJson();
+      expect(json['isGraded'], isFalse);
+      expect(json['weightPercent'], isNull);
     });
 
     test('the announcement body is exactly {title, body}', () {
@@ -227,6 +261,59 @@ void main() {
       expect(result.submissionIds, ['s1', 's2']);
     });
 
+    test('AssignmentDto reads isGraded, weightPercent and weekNumber', () {
+      final json = {
+        'id': 'a1',
+        'offeringId': 'o1',
+        'title': 'Essay',
+        'instructions': null,
+        'dueAt': '2026-12-01T12:00:00+00:00',
+        'maxMark': 100,
+        'createdAt': '2026-10-01T09:00:00+00:00',
+        'updatedAt': '2026-10-01T09:00:00+00:00',
+      };
+      final graded = AssignmentDto.fromJson({
+        ...json,
+        'isGraded': true,
+        'weightPercent': 40,
+        'weekNumber': 5,
+      }).toEntity();
+      expect(graded.isGraded, isTrue);
+      expect(graded.weightPercent, 40);
+      expect(graded.weekNumber, 5);
+      final plain = AssignmentDto.fromJson({
+        ...json,
+        'isGraded': false,
+        'weightPercent': null,
+        'weekNumber': null,
+      }).toEntity();
+      expect(plain.isGraded, isFalse);
+      expect(plain.weightPercent, isNull);
+      expect(plain.weekNumber, isNull);
+    });
+
+    test('MaterialDto reads isHidden and weekNumber', () {
+      final hidden = MaterialDto.fromJson({
+        'id': 'm1',
+        'offeringId': 'o1',
+        'title': 'L1',
+        'contentType': 'application/pdf',
+        'sizeBytes': 1,
+        'sha256': 'ab',
+        'visibleFrom': null,
+        'createdAt': '2026-10-02T09:00:00+00:00',
+        'isHidden': true,
+        'weekNumber': 2,
+      }).toEntity();
+      expect(hidden.isHidden, isTrue);
+      expect(hidden.weekNumber, 2);
+      final plain = MaterialDto.fromJson(
+        jsonDecode(_materialJson) as Map<String, dynamic>,
+      ).toEntity();
+      expect(plain.isHidden, isFalse);
+      expect(plain.weekNumber, isNull);
+    });
+
     test('StaffOfferingDto keeps the roles', () {
       final o = StaffOfferingDto.fromJson({
         'offeringId': 'o1',
@@ -262,23 +349,41 @@ void main() {
         filename: 'w1.pdf',
         bytes: _bytes('%PDF-1.4'),
       );
-      expect(form.fields.map((e) => e.key), ['title', 'visibleFrom']);
+      expect(form.fields.map((e) => e.key), ['title', 'visibleFrom', 'hidden']);
       expect(form.fields[0].value, 'Week 1');
       expect(form.fields[1].value, '2026-12-01T09:00:00.000Z');
+      expect(form.fields[2].value, 'false');
       expect(form.files, hasLength(1));
       expect(form.files.single.key, 'file');
       expect(form.files.single.value.filename, 'w1.pdf');
     });
 
-    test('FormData leaves out an empty title and a missing date', () {
+    test('FormData leaves out an empty title, a missing date and no week', () {
       final form = buildMaterialUploadForm(
         title: '   ',
         visibleFrom: null,
         filename: 'w1.pdf',
         bytes: _bytes('x'),
       );
-      expect(form.fields, isEmpty);
+      // Only the hidden flag is always sent.
+      expect(form.fields.map((e) => '${e.key}=${e.value}'), ['hidden=false']);
       expect(form.files, hasLength(1));
+    });
+
+    test('FormData sends hidden and week as text fields before the file', () {
+      final form = buildMaterialUploadForm(
+        title: 'T',
+        hidden: true,
+        week: 4,
+        filename: 'w1.pdf',
+        bytes: _bytes('x'),
+      );
+      expect(form.fields.map((e) => '${e.key}=${e.value}'), [
+        'title=T',
+        'hidden=true',
+        'week=4',
+      ]);
+      expect(form.files.single.key, 'file');
     });
 
     test('a local visibleFrom is sent as UTC', () {
@@ -288,8 +393,9 @@ void main() {
         filename: 'a.pdf',
         bytes: _bytes('x'),
       );
-      expect(form.fields.single.value, local.toUtc().toIso8601String());
-      expect(form.fields.single.value.endsWith('Z'), isTrue);
+      final date = form.fields.firstWhere((e) => e.key == 'visibleFrom');
+      expect(date.value, local.toUtc().toIso8601String());
+      expect(date.value.endsWith('Z'), isTrue);
     });
 
     test(
@@ -299,6 +405,8 @@ void main() {
           'o 1',
           title: 'Week 1',
           visibleFrom: DateTime.utc(2026, 12, 1, 9),
+          hidden: true,
+          week: 3,
           filename: 'w1.pdf',
           bytes: _bytes('%PDF-1.4 content'),
         );
@@ -310,11 +418,18 @@ void main() {
           request.header('content-type'),
           startsWith('multipart/form-data; boundary='),
         );
-        // title, visibleFrom, then the file: this is the order the server needs.
-        expect(_partNames(request.body), ['title', 'visibleFrom', 'file']);
+        // The text fields first, then the file: the order the server needs.
+        expect(_partNames(request.body), [
+          'title',
+          'visibleFrom',
+          'hidden',
+          'week',
+          'file',
+        ]);
         final file = request.body.indexOf('name="file"');
-        expect(request.body.indexOf('name="title"'), lessThan(file));
-        expect(request.body.indexOf('name="visibleFrom"'), lessThan(file));
+        for (final name in ['title', 'visibleFrom', 'hidden', 'week']) {
+          expect(request.body.indexOf('name="$name"'), lessThan(file));
+        }
         // Exactly one file part, and only the closing boundary follows it.
         expect(RegExp('filename=').allMatches(request.body), hasLength(1));
         final afterFile = request.body.substring(
@@ -326,7 +441,17 @@ void main() {
 
     test('with no fields the body has the file part only', () async {
       await repo.upload('o1', filename: 'w.pdf', bytes: _bytes('x'));
-      expect(_partNames(adapter.requests.single.body), ['file']);
+      // Only the hidden flag is always sent.
+      expect(_partNames(adapter.requests.single.body), ['hidden', 'file']);
+    });
+
+    test('setVisibility is a PATCH with exactly {hidden}', () async {
+      final result = await repo.setVisibility('o 1', 'm/1', hidden: true);
+      expect(result, isA<Ok<void>>());
+      final request = adapter.requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.path, '/api/offerings/o%201/materials/m%2F1/visibility');
+      expect(jsonDecode(request.body), {'hidden': true});
     });
 
     test('delete uses DELETE on the encoded path', () async {
@@ -401,7 +526,7 @@ void main() {
       );
     });
 
-    test('create is a POST with the four fields', () async {
+    test('create is a POST with the seven fields', () async {
       final result = await repo.create('o 1', input);
       expect(okValue(result).id, 'a1');
       final request = adapter.requests.single;
@@ -410,7 +535,15 @@ void main() {
       final body = jsonDecode(request.body) as Map<String, dynamic>;
       expect(
         body.keys,
-        unorderedEquals(['title', 'instructions', 'dueAt', 'maxMark']),
+        unorderedEquals([
+          'title',
+          'instructions',
+          'dueAt',
+          'maxMark',
+          'isGraded',
+          'weightPercent',
+          'weekNumber',
+        ]),
       );
       expect(body['dueAt'], '2026-12-01T12:00:00.000Z');
       expect(body['instructions'], isNull);
@@ -521,15 +654,6 @@ void main() {
       expect(jsonDecode(request.body), {'mark': 80.5, 'feedback': 'Good'});
     });
 
-    test('publish is a POST with no body', () async {
-      final result = await repo.publish('o1', 's 1');
-      expect(okValue(result).isPublished, isTrue);
-      final request = adapter.requests.single;
-      expect(request.method, 'POST');
-      expect(request.path, '/api/offerings/o1/submissions/s%201/grade/publish');
-      expect(request.body, isEmpty);
-    });
-
     test(
       'publishAll is a POST on the assignment and reads the count',
       () async {
@@ -612,7 +736,8 @@ void main() {
     test('counts only the drafts', () async {
       final repo = FakeSubmissionRepository()..staffItems = make(5, drafts: 2);
       final result = await CountDraftGrades(repo)('o1', 'a1');
-      expect(okValue(result), const DraftCount(count: 2));
+      // s3 has no grade at all (s2 and s4 are published).
+      expect(okValue(result), const DraftCount(count: 2, ungraded: 1));
     });
 
     test('reads many pages of 100', () async {

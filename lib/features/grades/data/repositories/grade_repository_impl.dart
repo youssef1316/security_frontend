@@ -35,14 +35,6 @@ class GradeRepositoryImpl implements GradeRepository {
   );
 
   @override
-  Future<Result<SubmissionGrade>> publish(
-    String offeringId,
-    String submissionId,
-  ) => guard(
-    () async => (await _remote.publish(offeringId, submissionId)).toEntity(),
-  );
-
-  @override
   Future<Result<BulkPublishResult>> publishAll(
     String offeringId,
     String assignmentId,

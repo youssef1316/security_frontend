@@ -10,6 +10,7 @@ import 'package:frontend/features/admin/data/datasources/admin_remote_data_sourc
 import 'package:frontend/features/admin/data/models/admin_dtos.dart';
 import 'package:frontend/features/admin/data/models/admin_request_dtos.dart';
 import 'package:frontend/features/admin/data/repositories/admin_repository_impl.dart';
+import 'package:frontend/features/admin/domain/accounts_scope.dart';
 import 'package:frontend/features/admin/domain/admin_rules.dart';
 import 'package:frontend/features/admin/domain/entities/admin_user.dart';
 import 'package:frontend/features/admin/domain/entities/new_account_input.dart';
@@ -146,7 +147,43 @@ void main() {
         'Student',
         'TA',
         'Lecturer',
+        'CourseDirector',
       ]);
+    });
+
+    test('create a CourseDirector sends role and departmentId', () {
+      expect(
+        CreateUserRequestDto.fromInput(
+          const NewAccountInput(
+            email: 'cd@example.com',
+            fullName: 'Dana',
+            marker: AccountMarker.courseDirector,
+            departmentId: 'd1',
+          ),
+        ).toJson(),
+        {
+          'email': 'cd@example.com',
+          'fullName': 'Dana',
+          'role': 'CourseDirector',
+          'departmentId': 'd1',
+        },
+      );
+    });
+
+    test('a CourseDirector without a department is never built', () {
+      for (final department in [null, '', ' ']) {
+        expect(
+          () => CreateUserRequestDto.fromInput(
+            NewAccountInput(
+              email: 'cd@example.com',
+              fullName: 'Dana',
+              marker: AccountMarker.courseDirector,
+              departmentId: department,
+            ),
+          ),
+          throwsArgumentError,
+        );
+      }
     });
 
     test('update sends only the changed keys', () {
@@ -171,9 +208,8 @@ void main() {
       expect(const UserPatch().isEmpty, isTrue);
     });
 
-    test('the role body is exactly {role} with the API names', () {
+    test('the StudentsAdmin and SystemAdmin bodies are exactly {role}', () {
       for (final (role, name) in [
-        (Role.courseDirector, 'CourseDirector'),
         (Role.studentsAdmin, 'StudentsAdmin'),
         (Role.systemAdmin, 'SystemAdmin'),
       ]) {
@@ -181,12 +217,54 @@ void main() {
       }
     });
 
-    test('Student, TA and Lecturer can never be put in a role body', () {
-      for (final role in [Role.student, Role.ta, Role.lecturer]) {
+    test('the CourseDirector body is {role, departmentId}', () {
+      expect(
+        AssignRoleRequestDto(
+          role: Role.courseDirector,
+          departmentId: 'd1',
+        ).toJson(),
+        {'role': 'CourseDirector', 'departmentId': 'd1'},
+      );
+    });
+
+    test('a CourseDirector without a department is never built', () {
+      expect(
+        () => AssignRoleRequestDto(role: Role.courseDirector),
+        throwsArgumentError,
+      );
+      expect(
+        () =>
+            AssignRoleRequestDto(role: Role.courseDirector, departmentId: ' '),
+        throwsArgumentError,
+      );
+    });
+
+    test('StudentsAdmin and SystemAdmin never carry a department', () {
+      for (final role in [Role.studentsAdmin, Role.systemAdmin]) {
+        expect(
+          () => AssignRoleRequestDto(role: role, departmentId: 'd1'),
+          throwsArgumentError,
+        );
+      }
+    });
+
+    test('the Lecturer body is exactly {role}', () {
+      expect(AssignRoleRequestDto(role: Role.lecturer).toJson(), {
+        'role': 'Lecturer',
+      });
+      expect(
+        () => AssignRoleRequestDto(role: Role.lecturer, departmentId: 'd1'),
+        throwsArgumentError,
+      );
+    });
+
+    test('Student and TA can never be put in a role body', () {
+      for (final role in [Role.student, Role.ta]) {
         expect(() => AssignRoleRequestDto(role: role), throwsArgumentError);
       }
       expect(assignableRoles, [
         Role.courseDirector,
+        Role.lecturer,
         Role.studentsAdmin,
         Role.systemAdmin,
       ]);
@@ -207,6 +285,28 @@ void main() {
       expect(u.readOnlyRoles, hasLength(2));
       expect(u.privilegedGlobalRoles, isEmpty);
     });
+
+    test(
+      'a global Lecturer is revocable, a course Lecturer stays read only',
+      () {
+        final u = adminUser(
+          'u1',
+          roles: [
+            globalRole(Role.lecturer),
+            const UserRole(role: Role.lecturer, global: false),
+          ],
+        );
+        expect(u.privilegedGlobalRoles, [Role.lecturer]);
+        expect(u.assignableMissing, [
+          Role.courseDirector,
+          Role.studentsAdmin,
+          Role.systemAdmin,
+        ]);
+        expect(u.readOnlyRoles, [
+          const UserRole(role: Role.lecturer, global: false),
+        ]);
+      },
+    );
 
     test('the created and reset DTOs hide the password when printed', () {
       final created = CreatedUserDto.fromJson({
@@ -380,12 +480,135 @@ void main() {
       expect(jsonDecode(s.body), {'role': 'StudentsAdmin'});
     });
 
+    test(
+      'assign CourseDirector: POST /roles with {role, departmentId}',
+      () async {
+        await repo.assignRole('u1', Role.courseDirector, departmentId: 'd1');
+        final s = adapter.sent.single;
+        expect(s.method, 'POST');
+        expect(s.uri.path, '/api/admin/users/u1/roles');
+        expect(jsonDecode(s.body), {
+          'role': 'CourseDirector',
+          'departmentId': 'd1',
+        });
+      },
+    );
+
     test('revoke: DELETE /roles/{role} with the API name', () async {
       await repo.revokeRole('u1', Role.courseDirector);
       final s = adapter.sent.single;
       expect(s.method, 'DELETE');
       expect(s.uri.path, '/api/admin/users/u1/roles/CourseDirector');
       expect(s.body, isEmpty);
+    });
+
+    test('assign Lecturer: POST /roles with {role} only', () async {
+      await repo.assignRole('u1', Role.lecturer);
+      final s = adapter.sent.single;
+      expect(s.method, 'POST');
+      expect(s.uri.path, '/api/admin/users/u1/roles');
+      expect(jsonDecode(s.body), {'role': 'Lecturer'});
+    });
+
+    test('revoke Lecturer: DELETE /roles/Lecturer', () async {
+      await repo.revokeRole('u1', Role.lecturer);
+      final s = adapter.sent.single;
+      expect(s.method, 'DELETE');
+      expect(s.uri.path, '/api/admin/users/u1/roles/Lecturer');
+    });
+
+    test('create a CourseDirector: POST with role and departmentId', () async {
+      await repo.createUser(
+        const NewAccountInput(
+          email: 'cd@example.com',
+          fullName: 'Dana',
+          marker: AccountMarker.courseDirector,
+          departmentId: 'd1',
+        ),
+      );
+      final s = adapter.sent.single;
+      expect(s.method, 'POST');
+      expect(s.uri.path, '/api/admin/users');
+      expect(jsonDecode(s.body), {
+        'email': 'cd@example.com',
+        'fullName': 'Dana',
+        'role': 'CourseDirector',
+        'departmentId': 'd1',
+      });
+    });
+
+    test('delete: DELETE /api/admin/users/{id} with no body', () async {
+      okValue(await repo.deleteUser('u/1 x'));
+      final s = adapter.sent.single;
+      expect(s.method, 'DELETE');
+      expect(s.uri.path, '/api/admin/users/u%2F1%20x');
+      expect(s.body, isEmpty);
+    });
+
+    test('delete keeps the code of a 409 and of a 404', () async {
+      for (final (status, code, failure) in [
+        (
+          409,
+          'user.delete_self',
+          const ConflictFailure(code: 'user.delete_self'),
+        ),
+        (
+          409,
+          'role.last_system_admin',
+          const ConflictFailure(code: 'role.last_system_admin'),
+        ),
+        (
+          409,
+          'user.directs_active_offerings',
+          const ConflictFailure(code: 'user.directs_active_offerings'),
+        ),
+        (404, 'user.not_found', const NotFoundFailure(code: 'user.not_found')),
+      ]) {
+        final r = AdminRepositoryImpl(
+          AdminRemoteDataSource(
+            _dio(
+              _Adapter(
+                (s) => (status, jsonEncode({'status': status, 'code': code})),
+              ),
+            ),
+          ),
+        );
+        expect(errFailure(await r.deleteUser('u1')), failure, reason: code);
+      }
+    });
+
+    test('the Students Admin data source never sends a delete', () async {
+      final students = _Adapter((s) => (204, ''));
+      final remote = AdminRemoteDataSource(
+        _dio(students),
+        scope: AccountsScope.students,
+      );
+      await expectLater(remote.deleteUser('u1'), throwsUnsupportedError);
+      expect(students.sent, isEmpty);
+    });
+
+    test('the Students Admin create never sends a role', () async {
+      final students = _Adapter(
+        (s) => (
+          201,
+          jsonEncode({
+            'user': _userJson('u9'),
+            'temporaryPassword': secretPassword,
+            'temporaryPasswordExpiresAt': '2026-09-04T08:00:00Z',
+          }),
+        ),
+      );
+      final remote = AdminRemoteDataSource(
+        _dio(students),
+        scope: AccountsScope.students,
+      );
+      await remote.create(
+        const CreateUserRequestDto(email: 'a@example.com', fullName: 'A'),
+      );
+      expect(jsonDecode(students.sent.single.body), {
+        'email': 'a@example.com',
+        'fullName': 'A',
+      });
     });
 
     test('reset: POST /temporary-password with no body', () async {

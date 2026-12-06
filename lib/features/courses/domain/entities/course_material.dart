@@ -10,6 +10,8 @@ final class CourseMaterial {
     required this.sha256,
     required this.createdAt,
     this.visibleFrom,
+    this.isHidden = false,
+    this.weekNumber,
   });
 
   final String id;
@@ -20,4 +22,11 @@ final class CourseMaterial {
   final String sha256;
   final DateTime? visibleFrom;
   final DateTime createdAt;
+
+  /// Hidden from students by staff. Students never receive a hidden material,
+  /// so this is only ever true in a staff list.
+  final bool isHidden;
+
+  /// The week (1 to 12) the material belongs to, or null for "General".
+  final int? weekNumber;
 }

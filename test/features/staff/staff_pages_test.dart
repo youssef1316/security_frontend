@@ -84,11 +84,11 @@ void main() {
       expect(find.text('Latest announcements'), findsOneWidget);
     });
 
-    testWidgets('a tap opens the materials of the offering', (tester) async {
+    testWidgets('a tap opens the weeks of the offering', (tester) async {
       final a = teaching();
       await a.pump(tester, '/staff/offerings');
       await tapVisible(tester, find.text('Open').first);
-      expect(a.location, '/offerings/o1/materials');
+      expect(a.location, '/offerings/o1/weeks');
     });
 
     testWidgets('an empty list has a text', (tester) async {
@@ -147,7 +147,7 @@ void main() {
           roles: [role.$1],
           materials: FakeMaterialRepository([material('m1'), hiddenMaterial()]),
         );
-        await a.pump(tester, '/offerings/o1/materials');
+        await a.pump(tester, '/offerings/o1/weeks/general');
         expect(find.text('Upload material'), findsOneWidget);
         expect(find.text('Delete'), findsNWidgets(2));
         expect(find.text('Secret exam notes'), findsOneWidget);
@@ -177,7 +177,7 @@ void main() {
         user: lecturerOf('o1'),
         materials: FakeMaterialRepository([past]),
       );
-      await a.pump(tester, '/offerings/o1/materials');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.textContaining('Hidden until'), findsNothing);
     });
 
@@ -189,7 +189,7 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([material('m1')]),
       );
-      await a.pump(tester, '/offerings/o1/materials');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('Lecture 1'), findsOneWidget);
       expect(find.text('Download'), findsOneWidget);
       expect(find.text('Upload material'), findsNothing);
@@ -205,7 +205,7 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         materials: FakeMaterialRepository([material('m1')]),
       );
-      await a.pump(tester, '/offerings/o1/materials');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('Upload material'), findsNothing);
       expect(find.text('Delete'), findsNothing);
     });
@@ -219,7 +219,7 @@ void main() {
           user: lecturerOf('o1'),
           materials: materials ?? FakeMaterialRepository([]),
         );
-        await a.pump(tester, '/offerings/o1/materials');
+        await a.pump(tester, '/offerings/o1/weeks/general');
         await tapVisible(tester, find.text('Upload material'));
         return a;
       }
@@ -357,7 +357,7 @@ void main() {
       testWidgets('asks first; Cancel deletes nothing', (tester) async {
         final repo = FakeMaterialRepository([material('m1')]);
         final a = app(user: lecturerOf('o1'), materials: repo);
-        await a.pump(tester, '/offerings/o1/materials');
+        await a.pump(tester, '/offerings/o1/weeks/general');
         await tapVisible(tester, find.text('Delete'));
         expect(find.text('Delete this material?'), findsOneWidget);
         await tester.tap(find.text('Cancel'));
@@ -369,7 +369,7 @@ void main() {
       testWidgets('Confirm deletes and the row disappears', (tester) async {
         final repo = FakeMaterialRepository([material('m1')]);
         final a = app(user: taOf('o1'), roles: const ['TA'], materials: repo);
-        await a.pump(tester, '/offerings/o1/materials');
+        await a.pump(tester, '/offerings/o1/weeks/general');
         await tapVisible(tester, find.text('Delete'));
         await tester.tap(dialogButton('Delete'));
         await tester.pumpAndSettle();
@@ -382,7 +382,7 @@ void main() {
         final repo = FakeMaterialRepository([material('m1')])
           ..deleteResult = const Err(NotFoundFailure());
         final a = app(user: lecturerOf('o1'), materials: repo);
-        await a.pump(tester, '/offerings/o1/materials');
+        await a.pump(tester, '/offerings/o1/weeks/general');
         await tapVisible(tester, find.text('Delete'));
         await tester.tap(dialogButton('Delete'));
         await tester.pumpAndSettle();
@@ -402,7 +402,7 @@ void main() {
             hiddenMaterial(),
           ]),
         );
-        await a.pump(tester, '/offerings/o1/materials', width: width);
+        await a.pump(tester, '/offerings/o1/weeks/general', width: width);
         expect(tester.takeException(), isNull);
         await tapVisible(tester, find.text('Upload material'));
         expect(tester.takeException(), isNull);
@@ -420,7 +420,7 @@ void main() {
     testWidgets('staff can create an assignment', (tester) async {
       final r = repo();
       final a = app(user: lecturerOf('o1'), assignments: r);
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       expect(find.byType(AlertDialog), findsOneWidget);
       await tester.enterText(field('Title'), '  Project  ');
@@ -446,7 +446,7 @@ void main() {
     ) async {
       final r = repo();
       final a = app(user: lecturerOf('o1'), assignments: r);
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       await tester.enterText(field('Maximum mark'), '1000');
       await tester.tap(dialogButton('Save'));
@@ -469,7 +469,7 @@ void main() {
       tester,
     ) async {
       final a = app(user: lecturerOf('o1'), assignments: repo());
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       TextField inner(String label) => tester.widget<TextField>(
         find.descendant(of: field(label), matching: find.byType(TextField)),
@@ -491,7 +491,7 @@ void main() {
           'title': ['That title is not allowed.'],
         });
       final a = app(user: lecturerOf('o1'), assignments: r);
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       await tapVisible(tester, find.text('New assignment'));
       await tester.enterText(field('Title'), 'x');
       await pickDateTime(tester, find.byType(DateTimeField));
@@ -560,7 +560,7 @@ void main() {
         offerings: FakeOfferingRepository(student: [offering('o1')]),
         assignments: repo(),
       );
-      await a.pump(tester, '/offerings/o1/assignments');
+      await a.pump(tester, '/offerings/o1/weeks/general');
       expect(find.text('Essay'), findsOneWidget);
       expect(find.text('New assignment'), findsNothing);
       await tapVisible(tester, find.text('Open'));

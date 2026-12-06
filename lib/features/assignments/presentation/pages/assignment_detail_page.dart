@@ -9,6 +9,7 @@ import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/widgets/async_value_view.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
 import '../../../../core/utils/date_format.dart';
+import '../../../../core/utils/week_groups.dart';
 import '../../../courses/presentation/widgets/offering_not_found_view.dart';
 import '../../../courses/presentation/widgets/offering_shell.dart';
 import '../../../submissions/presentation/widgets/attempts_section.dart';
@@ -38,7 +39,7 @@ class AssignmentDetailPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return OfferingShell(
       offeringId: offeringId,
-      tab: OfferingTab.assignments,
+      tab: OfferingTab.weeks,
       builder: (context, offering) =>
           _AssignmentDetail(offering: offering, assignmentId: assignmentId),
     );
@@ -64,8 +65,15 @@ class _AssignmentDetail extends ConsumerWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: () =>
-                context.go(Routes.offeringAssignments(offering.offeringId)),
+            // Back to the week the assignment belongs to (all weeks while it loads).
+            onPressed: () => context.go(
+              assignment.value == null
+                  ? Routes.offeringWeeks(offering.offeringId)
+                  : Routes.offeringWeek(
+                      offering.offeringId,
+                      _weekOf(assignment.value!, offering.summary.weekCount),
+                    ),
+            ),
             icon: const Icon(Icons.arrow_back),
             label: const Text(AssignmentsStrings.backToAssignments),
           ),
@@ -113,6 +121,11 @@ class _Body extends ConsumerWidget {
             Text(
               '${AssignmentsStrings.maxMark}: ${formatMark(assignment.maxMark)}',
             ),
+            StatusChip(
+              gradingLabel(assignment.isGraded, assignment.weightPercent),
+              tone: assignment.isGraded ? StatusTone.info : StatusTone.neutral,
+            ),
+            Text(weekLabel(assignment.weekNumber)),
             if (overdue)
               const StatusChip(
                 AssignmentsStrings.overdue,
@@ -183,4 +196,11 @@ class _Body extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The week section an assignment is shown in: its week, or null ("General")
+/// when it has none or one outside the offering's weeks.
+int? _weekOf(Assignment a, int weekCount) {
+  final w = a.weekNumber;
+  return w == null || w < 1 || w > weekCount ? null : w;
 }

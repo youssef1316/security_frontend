@@ -6,25 +6,35 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/ui/widgets/error_text.dart';
+import '../../../../core/utils/week_groups.dart';
 import '../../../../core/validation/validators.dart';
 import '../../../courses/presentation/widgets/date_time_field.dart';
 import '../../assignments_strings.dart';
 import '../../domain/assignment_rules.dart';
+import '../../domain/assignment_weights.dart';
 import '../../domain/entities/assignment.dart';
 import '../viewmodels/assignment_form_view_model.dart';
+import '../viewmodels/assignments_view_model.dart';
 
 /// Opens the "New assignment" dialog, or "Edit" when [existing] is given.
+/// [initialWeek] preselects the week of a new assignment.
 Future<void> showAssignmentFormDialog(
   BuildContext context, {
   required String offeringId,
   Assignment? existing,
+  int? initialWeek,
 }) => showDialog<void>(
   context: context,
-  builder: (context) =>
-      AssignmentFormDialog(offeringId: offeringId, existing: existing),
+  builder: (context) => AssignmentFormDialog(
+    offeringId: offeringId,
+    existing: existing,
+    initialWeek: initialWeek,
+  ),
 );
 
-/// Title, instructions, due date and time, maximum mark. The due date is
+/// Title, instructions, due date and time, maximum mark, Graded with its
+/// weight (and how much of the 100% the other graded assignments use), and
+/// the week. The due date is
 /// picked in local time and sent as UTC ISO 8601. Save is disabled while the
 /// request runs.
 class AssignmentFormDialog extends ConsumerStatefulWidget {
@@ -32,10 +42,15 @@ class AssignmentFormDialog extends ConsumerStatefulWidget {
     super.key,
     required this.offeringId,
     this.existing,
+    this.initialWeek,
   });
 
   final String offeringId;
   final Assignment? existing;
+
+  /// The week of a new assignment when the dialog opens (null = General).
+  /// Ignored when editing: the assignment keeps its own week.
+  final int? initialWeek;
 
   @override
   ConsumerState<AssignmentFormDialog> createState() =>
@@ -47,7 +62,10 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
   late final TextEditingController _title;
   late final TextEditingController _instructions;
   late final TextEditingController _maxMark;
+  late final TextEditingController _weight;
   DateTime? _dueAt;
+  bool _isGraded = false;
+  int? _week;
 
   AssignmentFormViewModelProvider get _provider =>
       assignmentFormViewModelProvider(widget.offeringId, widget.existing?.id);
@@ -62,6 +80,12 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
       text: a == null ? '' : formatMark(a.maxMark),
     );
     _dueAt = a?.dueAt.toLocal();
+    _isGraded = a?.isGraded ?? false;
+    final weight = a?.weightPercent;
+    _weight = TextEditingController(
+      text: weight == null ? '' : formatMark(weight),
+    );
+    _week = a == null ? widget.initialWeek : a.weekNumber;
   }
 
   @override
@@ -69,6 +93,7 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
     _title.dispose();
     _instructions.dispose();
     _maxMark.dispose();
+    _weight.dispose();
     super.dispose();
   }
 
@@ -82,6 +107,9 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
             instructions: _instructions.text,
             dueAt: _dueAt,
             maxMarkText: _maxMark.text,
+            isGraded: _isGraded,
+            weightText: _weight.text,
+            weekNumber: _week,
           ),
     );
   }
@@ -103,6 +131,16 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
       unawaited(SemanticsService.sendAnnouncement(view, message, direction));
     });
     final busy = state.submitting;
+    // The other graded assignments of the offering (this one left out).
+    final others = ref
+        .watch(assignmentsViewModelProvider(widget.offeringId))
+        .value;
+    final used = others == null
+        ? null
+        : usedWeight(others, excludeId: widget.existing?.id);
+    final left = others == null
+        ? null
+        : remainingWeight(others, excludeId: widget.existing?.id);
     return PopScope(
       canPop: !busy,
       child: AlertDialog(
@@ -191,6 +229,71 @@ class _AssignmentFormDialogState extends ConsumerState<AssignmentFormDialog> {
                         helperText: AssignmentsStrings.maxMarkHelp,
                       ),
                       validator: Validators.maxMark,
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      key: const ValueKey('assignment-graded'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(AssignmentsStrings.gradedLabel),
+                      subtitle: const Text(AssignmentsStrings.gradedHelp),
+                      value: _isGraded,
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() => _isGraded = v),
+                    ),
+                    if (_isGraded) ...[
+                      TextFormField(
+                        key: const ValueKey('assignment-weight'),
+                        controller: _weight,
+                        enabled: !busy,
+                        maxLength: 6,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                        ],
+                        forceErrorText: state.weightError,
+                        onChanged: (_) => ref
+                            .read(_provider.notifier)
+                            .clearFieldError('weight'),
+                        decoration: const InputDecoration(
+                          labelText: AssignmentsStrings.weightLabel,
+                          helperText: AssignmentsStrings.weightHelp,
+                        ),
+                        validator: (v) =>
+                            Validators.weightPercent(v, remaining: left),
+                      ),
+                      if (used != null && left != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            '${weightUsedText(used)} by the other graded '
+                            'assignments. ${weightLeftText(left)}.',
+                            key: const ValueKey('weight-used'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                    ],
+                    DropdownButtonFormField<int?>(
+                      key: const ValueKey('assignment-week'),
+                      initialValue: _week,
+                      isExpanded: true,
+                      forceErrorText: state.weekError,
+                      decoration: const InputDecoration(
+                        labelText: AssignmentsStrings.weekLabel,
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          child: Text(AssignmentsStrings.noWeek),
+                        ),
+                        for (var w = 1; w <= defaultWeekCount; w++)
+                          DropdownMenuItem<int?>(
+                            value: w,
+                            child: Text(weekLabel(w)),
+                          ),
+                      ],
+                      onChanged: busy ? null : (w) => setState(() => _week = w),
                     ),
                     if (state.errorMessage != null) ...[
                       const SizedBox(height: 12),

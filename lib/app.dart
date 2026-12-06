@@ -9,6 +9,7 @@ import 'core/auth/session_state.dart';
 import 'core/network/session_events.dart';
 import 'core/routing/app_router.dart';
 import 'core/ui/app_theme.dart';
+import 'core/ui/reduced_motion_scope.dart';
 import 'core/ui/pages/server_unavailable_page.dart';
 import 'core/ui/pages/splash_page.dart';
 
@@ -69,21 +70,23 @@ class App extends ConsumerWidget {
       theme: buildTheme(Brightness.light),
       themeMode: ThemeMode.light,
       routerConfig: router,
-      builder: (context, child) => Consumer(
-        builder: (context, ref, _) {
-          final session = ref.watch(sessionControllerProvider);
-          return switch (session) {
-            SessionUnknown() => const SplashPage(),
-            SessionUnavailable() => ServerUnavailablePage(
-              onRetry: () =>
-                  ref.read(sessionControllerProvider.notifier).refresh(),
-            ),
-            _ => IdleTimer(
-              navigatorKey: router.routerDelegate.navigatorKey,
-              child: child ?? const SizedBox.shrink(),
-            ),
-          };
-        },
+      builder: (context, child) => ReducedMotionScope(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final session = ref.watch(sessionControllerProvider);
+            return switch (session) {
+              SessionUnknown() => const SplashPage(),
+              SessionUnavailable() => ServerUnavailablePage(
+                onRetry: () =>
+                    ref.read(sessionControllerProvider.notifier).refresh(),
+              ),
+              _ => IdleTimer(
+                navigatorKey: router.routerDelegate.navigatorKey,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            };
+          },
+        ),
       ),
     );
   }

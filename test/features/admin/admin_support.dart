@@ -100,7 +100,11 @@ class FakeAdminRepository implements AdminRepository {
   final List<NewAccountInput> created = [];
   final List<(String, UserPatch)> updates = [];
   final List<(String, Role)> assigned = [];
+
+  /// The `departmentId` of each assign call, in the same order as [assigned].
+  final List<String?> assignedDepartments = [];
   final List<(String, Role)> revoked = [];
+  final List<String> deleted = [];
   final List<String> resets = [];
   final List<String> logouts = [];
 
@@ -109,6 +113,7 @@ class FakeAdminRepository implements AdminRepository {
   Failure? updateFailure;
   Failure? assignFailure;
   Failure? revokeFailure;
+  Failure? deleteFailure;
   Failure? resetFailure;
   Failure? logoutFailure;
   int revokedCount = 2;
@@ -199,8 +204,13 @@ class FakeAdminRepository implements AdminRepository {
   }
 
   @override
-  Future<Result<void>> assignRole(String userId, Role role) async {
+  Future<Result<void>> assignRole(
+    String userId,
+    Role role, {
+    String? departmentId,
+  }) async {
     assigned.add((userId, role));
+    assignedDepartments.add(departmentId);
     await gate;
     final f = assignFailure;
     if (f != null) return Err<void>(f);
@@ -211,6 +221,9 @@ class FakeAdminRepository implements AdminRepository {
         email: u.email,
         name: u.fullName,
         universityId: u.universityId,
+        departmentId: role == Role.courseDirector
+            ? departmentId
+            : u.departmentId,
         isActive: u.isActive,
         roles: [...u.roles, globalRole(role)],
       ),
@@ -238,6 +251,19 @@ class FakeAdminRepository implements AdminRepository {
         ],
       ),
     );
+    return const Ok<void>(null);
+  }
+
+  @override
+  Future<Result<void>> deleteUser(String userId) async {
+    deleted.add(userId);
+    await gate;
+    final f = deleteFailure;
+    if (f != null) return Err<void>(f);
+    users = [
+      for (final u in users)
+        if (u.id != userId) u,
+    ];
     return const Ok<void>(null);
   }
 

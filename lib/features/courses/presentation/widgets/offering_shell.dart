@@ -10,41 +10,77 @@ import '../../../../core/routing/role_scaffold.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/widgets/async_value_view.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
+import '../../../assignments/assignments_strings.dart';
 import '../../courses_strings.dart';
 import '../../domain/entities/offering_summary.dart';
 import '../viewmodels/offering_summary_provider.dart';
 import 'offering_not_found_view.dart';
+import 'offering_weeks_panel.dart';
 
-/// The sections of an offering. Student, TA and Lecturer have [materials],
-/// [assignments] and [announcements]. A Course Director has
+/// Which kind of user looks at an offering. A Course Director is never staff
+/// or a student on the same offering (D44), so exactly one value applies.
+enum OfferingViewer {
+  /// Anyone who is neither staff nor the Course Director (a student).
+  student,
+
+  /// A TA or Lecturer of the offering.
+  staff,
+
+  /// The Course Director of the offering.
+  director,
+}
+
+/// The sections of an offering. Student, TA and Lecturer have [weeks] (the
+/// week cards, each holding that week's materials and assignments) and
+/// [announcements]. A Course Director has
 /// [directorAssignments] (the D98 list, for grading) and [directorStaff], and
-/// never the other three (the server answers `403` for them).
+/// never the other two (the server answers `403` for them). [gradebook] is
+/// read by staff and the Course Director, never by a student.
+///
+/// The declaration order is the tab order: staff see Weeks, Announcements,
+/// Gradebook; the Course Director sees Assignments, Staff, Gradebook.
 enum OfferingTab {
-  materials(CoursesStrings.materialsTab),
-  assignments(CoursesStrings.assignmentsTab),
-  announcements(CoursesStrings.announcementsTab),
-  directorAssignments(CoursesStrings.assignmentsTab, directorOnly: true),
-  directorStaff(CoursesStrings.staffTab, directorOnly: true);
+  weeks(CoursesStrings.weeksTab, {
+    OfferingViewer.student,
+    OfferingViewer.staff,
+  }),
+  announcements(CoursesStrings.announcementsTab, {
+    OfferingViewer.student,
+    OfferingViewer.staff,
+  }),
+  directorAssignments(CoursesStrings.assignmentsTab, {OfferingViewer.director}),
+  directorStaff(CoursesStrings.staffTab, {OfferingViewer.director}),
+  gradebook(CoursesStrings.gradebookTab, {
+    OfferingViewer.staff,
+    OfferingViewer.director,
+  });
 
-  const OfferingTab(this.label, {this.directorOnly = false});
+  const OfferingTab(this.label, this.viewers);
 
   final String label;
 
+  /// The kinds of user that get this tab.
+  final Set<OfferingViewer> viewers;
+
+  /// Whether [viewer] gets this tab.
+  bool visibleTo(OfferingViewer viewer) => viewers.contains(viewer);
+
   /// A tab that only the Course Director of the offering gets.
-  final bool directorOnly;
+  bool get directorOnly =>
+      viewers.length == 1 && viewers.contains(OfferingViewer.director);
 
   /// The tabs one kind of user sees, in order.
-  static List<OfferingTab> forRole({required bool director}) => [
+  static List<OfferingTab> forViewer(OfferingViewer viewer) => [
     for (final t in values)
-      if (t.directorOnly == director) t,
+      if (t.visibleTo(viewer)) t,
   ];
 
   String location(String offeringId) => switch (this) {
-    OfferingTab.materials => Routes.offeringMaterials(offeringId),
-    OfferingTab.assignments => Routes.offeringAssignments(offeringId),
+    OfferingTab.weeks => Routes.offeringWeeks(offeringId),
     OfferingTab.announcements => Routes.offeringAnnouncements(offeringId),
     OfferingTab.directorAssignments => Routes.directorAssignments(offeringId),
     OfferingTab.directorStaff => Routes.offeringStaff(offeringId),
+    OfferingTab.gradebook => Routes.offeringGradebook(offeringId),
   };
 }
 
@@ -84,10 +120,10 @@ class OfferingContext {
 }
 
 /// The frame of every offering page: a header (course code, title, year, term),
-/// a tab bar that moves between the routes of the role (three for students and
-/// staff, two for the Course Director), and the page content. Staff actions
+/// a tab bar that moves between the routes of the role (two for students,
+/// three for staff and for the Course Director), and the page content. Staff actions
 /// (F6) are passed as [actionsBuilder] by the pages. A page whose tab does not
-/// belong to the role (a Course Director on Materials, a student on a director
+/// belong to the role (a Course Director on Weeks, a student on a director
 /// page) shows a fixed note instead of the content, and makes no request.
 class OfferingShell extends ConsumerWidget {
   const OfferingShell({
@@ -116,6 +152,9 @@ class OfferingShell extends ConsumerWidget {
     final roles = user?.rolesIn(offeringId) ?? const <Role>{};
     final staff = roles.contains(Role.ta) || roles.contains(Role.lecturer);
     final director = roles.contains(Role.courseDirector);
+    final viewer = director
+        ? OfferingViewer.director
+        : (staff ? OfferingViewer.staff : OfferingViewer.student);
 
     return RoleScaffold(
       title: tab.label,
@@ -134,8 +173,14 @@ class OfferingShell extends ConsumerWidget {
                       !staff && !director && (user?.has(Role.student) ?? false),
                   isDirector: director,
                 );
-                if (tab.directorOnly != director) {
-                  return _NotForRole(summary: data, director: director);
+                if (!tab.visibleTo(viewer)) {
+                  return _NotForRole(
+                    summary: data,
+                    director: director,
+                    message: tab.directorOnly
+                        ? CoursesStrings.directorOnlyPage
+                        : CoursesStrings.staffAndDirectorOnlyPage,
+                  );
                 }
                 final actions = actionsBuilder?.call(offering) ?? const [];
                 return Column(
@@ -146,7 +191,7 @@ class OfferingShell extends ConsumerWidget {
                     _Tabs(
                       offeringId: offeringId,
                       selected: tab,
-                      tabs: OfferingTab.forRole(director: director),
+                      tabs: OfferingTab.forViewer(viewer),
                     ),
                     if (actions.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -190,6 +235,19 @@ class _Header extends StatelessWidget {
               '${summary.academicYear} · ${summary.term}',
               style: theme.textTheme.bodyMedium,
             ),
+            Text(
+              '${CoursesStrings.passingGradeLabel}: '
+              '${CoursesStrings.passingGradeValue(formatMark(summary.passingGrade))}',
+              style: theme.textTheme.bodyMedium,
+            ),
+            // Students only: Active or Completed.
+            if (summary.enrolmentStatus != null)
+              StatusChip(
+                enrolmentStatusLabel(summary),
+                tone: summary.isCompleted
+                    ? StatusTone.success
+                    : StatusTone.neutral,
+              ),
             if (summary.readOnly) const StatusChip(CoursesStrings.readOnly),
           ],
         ),
@@ -200,10 +258,17 @@ class _Header extends StatelessWidget {
 
 /// The page does not belong to the role: no tabs, no content, no request.
 class _NotForRole extends StatelessWidget {
-  const _NotForRole({required this.summary, required this.director});
+  const _NotForRole({
+    required this.summary,
+    required this.director,
+    required this.message,
+  });
 
   final OfferingSummary summary;
   final bool director;
+
+  /// What a user who is not the Course Director is told.
+  final String message;
 
   @override
   Widget build(BuildContext context) {
@@ -212,11 +277,7 @@ class _NotForRole extends StatelessWidget {
       children: [
         _Header(summary: summary),
         const SizedBox(height: 16),
-        Text(
-          director
-              ? CoursesStrings.directorNoContent
-              : CoursesStrings.directorOnlyPage,
-        ),
+        Text(director ? CoursesStrings.directorNoContent : message),
         const SizedBox(height: 16),
         if (director)
           OutlinedButton(

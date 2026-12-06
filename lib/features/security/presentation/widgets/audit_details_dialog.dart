@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/app_theme.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../domain/entities/audit_entry.dart';
 import '../../security_strings.dart';
@@ -19,7 +20,7 @@ String? prettyValues(Object? values) {
   }
 }
 
-/// Shows the old and new values of an audit row as selectable monospace text.
+/// Shows the old and new values of an audit row as selectable text in the bundled monospace font.
 /// For a row with no values (always the case for `grade.*`) it says "No
 /// values recorded."
 Future<void> showAuditDetailsDialog(BuildContext context, AuditEntry entry) =>
@@ -96,16 +97,11 @@ class _Values extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: theme.colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(controlRadius),
             ),
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: SelectableText(
-                value,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontFamily: 'monospace',
-                ),
-              ),
+              child: SelectableText(value, style: theme.registry.mono),
             ),
           ),
       ],

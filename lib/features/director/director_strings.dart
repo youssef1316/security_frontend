@@ -25,9 +25,14 @@ abstract final class DirectorStrings {
   static const String creditsHelp = 'Between 1 and 120';
   static const String descriptionLabel = 'Description (optional)';
   static const String departmentLabel = 'Department';
+  static const String departmentHelp =
+      'Your own department. New courses always belong to it.';
+  static const String noDepartmentValue = 'None';
+  static const String noDepartment =
+      'You have no department, so you cannot create a course. Ask a System '
+      'Admin to set your department.';
   static const String programmeLabel = 'Programme (optional)';
   static const String noProgramme = 'No programme';
-  static const String departmentRequired = 'Choose a department';
   static const String create = 'Create';
   static const String creating = 'Creating…';
   static const String codeTaken = 'This course code is already used.';
@@ -38,20 +43,30 @@ abstract final class DirectorStrings {
   static const String createOfferingTitle = 'Create offering';
   static const String academicYearLabel = 'Academic year';
   static const String academicYearHelp = 'Format YYYY/YY, for example 2026/27';
-  static const String termLabel = 'Term';
-  static const String termRequired = 'Choose a term';
-  static const String startDateLabel = 'Start date';
-  static const String endDateLabel = 'End date';
-  static const String dateRequired = 'Choose a date';
-  static const String endBeforeStart =
-      'The end date must not be before the start date.';
+  static const String termLabel = 'Semester';
+  static const String termRequired = 'Choose a semester';
+  static const String datesLabel = 'Dates (calculated)';
+  static const String datesHelp =
+      'Semester 1: 15 Sep to 15 Dec of the first year. Semester 2: 15 Jan to '
+      '15 Apr of the second year. The server sets them.';
+  static const String datesPending = 'Enter a valid year and choose a semester';
+  static const String passingGradeLabel = 'Passing grade (%)';
+  static const String passingGradeHelp =
+      'A student completes the course with a total of at least this. '
+      'Between 0 and 100, default 50.';
   static const String offeringExists =
       'An offering for this course, year and term already exists.';
   static const String courseNotFound =
       'This course was not found, or it is not yours.';
   static const String offeringCreated = 'Offering created.';
   static const String cancel = 'Cancel';
-  static const String noDate = 'No date chosen';
+
+  // Passing grade (edit)
+  static const String editPassingGrade = 'Passing grade';
+  static const String passingGradeTitle = 'Edit passing grade';
+  static const String passingGradeSaved = 'Passing grade saved.';
+  static const String save = 'Save';
+  static const String saving = 'Saving…';
 
   // Offering staff
   static const String staffTitle = 'Staff';

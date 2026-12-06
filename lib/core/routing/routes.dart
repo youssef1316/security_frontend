@@ -25,6 +25,7 @@ abstract final class Routes {
 
   // Students Admin
   static const enrolments = '/students-admin/offerings';
+  static const studentAccounts = '/students-admin/students/accounts';
 
   // System Admin
   static const users = '/admin/users';
@@ -35,6 +36,8 @@ abstract final class Routes {
   static const accessReport = '/admin/reports/access';
 
   // go_router patterns (the `:name` parts are path parameters)
+  static const offeringWeeksPattern = '/offerings/:offeringId/weeks';
+  static const offeringWeekPattern = '/offerings/:offeringId/weeks/:week';
   static const offeringMaterialsPattern = '/offerings/:offeringId/materials';
   static const offeringAssignmentsPattern =
       '/offerings/:offeringId/assignments';
@@ -44,6 +47,7 @@ abstract final class Routes {
       '/offerings/:offeringId/assignments/:assignmentId';
   static const assignmentSubmissionsPattern =
       '/offerings/:offeringId/assignments/:assignmentId/submissions';
+  static const offeringGradebookPattern = '/offerings/:offeringId/gradebook';
   static const offeringStaffPattern = '/director/offerings/:offeringId/staff';
   static const directorAssignmentsPattern =
       '/director/offerings/:offeringId/assignments';
@@ -51,10 +55,30 @@ abstract final class Routes {
   static const offeringEnrolmentsPattern =
       '/students-admin/offerings/:offeringId/enrolments';
   static const userPattern = '/admin/users/:id';
+  static const studentAccountPattern = '/students-admin/students/accounts/:id';
+
+  /// The path value of the "General" section (content that has no week).
+  static const generalWeek = 'general';
 
   // Builders. Every id is encoded as one path segment.
-  static String offeringMaterials(String offeringId) =>
-      '/offerings/${_segment(offeringId)}/materials';
+  static String offeringWeeks(String offeringId) =>
+      '/offerings/${_segment(offeringId)}/weeks';
+
+  /// One week page: [week] 1 to the week count, or null for "General".
+  static String offeringWeek(String offeringId, int? week) =>
+      '${offeringWeeks(offeringId)}/${week == null ? generalWeek : '$week'}';
+
+  /// Reads the `:week` path value: a week number, null for "General", or
+  /// throws `FormatException` for anything else.
+  static int? parseWeek(String value) {
+    if (value == generalWeek) return null;
+    final week = int.tryParse(value);
+    if (week == null || week < 1 || '$week' != value) {
+      throw FormatException('Not a week', value);
+    }
+    return week;
+  }
+
   static String offeringAssignments(String offeringId) =>
       '/offerings/${_segment(offeringId)}/assignments';
   static String offeringAnnouncements(String offeringId) =>
@@ -63,6 +87,8 @@ abstract final class Routes {
       '${offeringAssignments(offeringId)}/${_segment(assignmentId)}';
   static String assignmentSubmissions(String offeringId, String assignmentId) =>
       '${assignment(offeringId, assignmentId)}/submissions';
+  static String offeringGradebook(String offeringId) =>
+      '/offerings/${_segment(offeringId)}/gradebook';
   static String offeringStaff(String offeringId) =>
       '/director/offerings/${_segment(offeringId)}/staff';
   static String directorAssignments(String offeringId) =>
@@ -72,6 +98,8 @@ abstract final class Routes {
   static String offeringEnrolments(String offeringId) =>
       '/students-admin/offerings/${_segment(offeringId)}/enrolments';
   static String user(String id) => '/admin/users/${_segment(id)}';
+  static String studentAccount(String id) =>
+      '/students-admin/students/accounts/${_segment(id)}';
 
   /// Every route pattern of the app. A path is "known" when it matches one.
   static const List<String> patterns = [
@@ -89,15 +117,19 @@ abstract final class Routes {
     director,
     newCourse,
     enrolments,
+    studentAccounts,
     users,
     adminAnnouncements,
     incidents,
     loginAttempts,
     auditLogs,
     accessReport,
+    offeringWeeksPattern,
+    offeringWeekPattern,
     offeringMaterialsPattern,
     offeringAssignmentsPattern,
     offeringAnnouncementsPattern,
+    offeringGradebookPattern,
     assignmentPattern,
     assignmentSubmissionsPattern,
     offeringStaffPattern,
@@ -105,6 +137,7 @@ abstract final class Routes {
     newOfferingPattern,
     offeringEnrolmentsPattern,
     userPattern,
+    studentAccountPattern,
   ];
 
   /// Routes that need no session.

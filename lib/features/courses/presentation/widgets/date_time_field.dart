@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/app_theme.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../courses_strings.dart';
 
@@ -70,7 +71,7 @@ class DateTimeField extends FormField<DateTime> {
              excludeSemantics: true,
              onTap: enabled ? pick : null,
              child: InkWell(
-               borderRadius: BorderRadius.circular(4),
+               borderRadius: BorderRadius.circular(controlRadius),
                onTap: enabled ? pick : null,
                child: InputDecorator(
                  isEmpty: value == null,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../utils/date_format.dart';
 import '../../validation/validators.dart';
+import '../app_theme.dart';
 
 /// A read-only field that opens the date range picker. It shows
 /// `21 Nov 2026 – 28 Nov 2026`, has a clear button and joins a [Form].
@@ -66,7 +67,7 @@ class DateRangeField extends StatelessWidget {
           excludeSemantics: true,
           onTap: pick,
           child: InkWell(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(controlRadius),
             onTap: pick,
             child: InputDecorator(
               isEmpty: range == null,

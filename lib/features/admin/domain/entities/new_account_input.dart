@@ -1,11 +1,13 @@
 import 'package:flutter/foundation.dart';
 
-/// The global marker an account can be created with. The course-scoped TA and
-/// Lecturer rights come only from a Course Director.
+/// The global role an account can be created with. The course-scoped TA and
+/// Lecturer rights come only from a Course Director. A CourseDirector needs a
+/// department, and creating one hands over the department's active offerings.
 enum AccountMarker {
   student('Student', 'Student'),
   ta('TA', 'Teaching assistant'),
-  lecturer('Lecturer', 'Lecturer');
+  lecturer('Lecturer', 'Lecturer'),
+  courseDirector('CourseDirector', 'Course Director');
 
   const AccountMarker(this.apiName, this.label);
 

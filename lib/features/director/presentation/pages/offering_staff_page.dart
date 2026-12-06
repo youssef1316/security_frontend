@@ -16,6 +16,7 @@ import '../../domain/entities/staff.dart';
 import '../viewmodels/end_staff_assignment_view_model.dart';
 import '../viewmodels/offering_staff_view_model.dart';
 import '../widgets/assign_staff_dialog.dart';
+import '../widgets/passing_grade_dialog.dart';
 
 /// `/director/offerings/:offeringId/staff`: the TA and Lecturer rows of a
 /// directed offering (no email), "Assign staff" and "End assignment".
@@ -39,11 +40,33 @@ class OfferingStaffPage extends StatelessWidget {
             label: const Text(DirectorStrings.assignStaff),
           ),
         ),
+        _PassingGradeButton(offering: offering),
       ],
       builder: (context, offering) =>
           _StaffList(offeringId: offering.offeringId),
     );
   }
+}
+
+/// "Passing grade": opens the dialog that changes the passing grade of the
+/// offering. The current value is shown in the offering header.
+class _PassingGradeButton extends StatelessWidget {
+  const _PassingGradeButton({required this.offering});
+
+  final OfferingContext offering;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+    onPressed: () => unawaited(
+      showPassingGradeDialog(
+        context,
+        offeringId: offering.offeringId,
+        current: offering.summary.passingGrade,
+      ),
+    ),
+    icon: const Icon(Icons.rule),
+    label: const Text(DirectorStrings.editPassingGrade),
+  );
 }
 
 class _StaffList extends ConsumerWidget {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +14,7 @@ import '../../../courses/presentation/widgets/offering_shell.dart';
 import '../../director_strings.dart';
 import '../../domain/entities/director_assignment.dart';
 import '../viewmodels/director_assignments_view_model.dart';
+import '../widgets/passing_grade_dialog.dart';
 
 /// `/director/offerings/:offeringId/assignments`: the assignments of a
 /// directed offering, for grading (D98). Title, due date and maximum mark
@@ -26,6 +29,21 @@ class DirectorAssignmentsPage extends StatelessWidget {
     return OfferingShell(
       offeringId: offeringId,
       tab: OfferingTab.directorAssignments,
+      actionsBuilder: (offering) => [
+        Builder(
+          builder: (context) => OutlinedButton.icon(
+            onPressed: () => unawaited(
+              showPassingGradeDialog(
+                context,
+                offeringId: offering.offeringId,
+                current: offering.summary.passingGrade,
+              ),
+            ),
+            icon: const Icon(Icons.rule),
+            label: const Text(DirectorStrings.editPassingGrade),
+          ),
+        ),
+      ],
       builder: (context, offering) =>
           _AssignmentsList(offeringId: offering.offeringId),
     );

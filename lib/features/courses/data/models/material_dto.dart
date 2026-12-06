@@ -8,7 +8,7 @@ part 'material_dto.g.dart';
 
 /// One item of `GET /api/offerings/{id}/materials`:
 /// `{id, offeringId, title, contentType, sizeBytes, sha256, visibleFrom,
-/// createdAt}`.
+/// createdAt, isHidden, weekNumber}`.
 @freezed
 abstract class MaterialDto with _$MaterialDto {
   const MaterialDto._();
@@ -22,6 +22,8 @@ abstract class MaterialDto with _$MaterialDto {
     required String sha256,
     String? visibleFrom,
     required String createdAt,
+    @Default(false) bool isHidden,
+    int? weekNumber,
   }) = _MaterialDto;
 
   factory MaterialDto.fromJson(Map<String, dynamic> json) =>
@@ -36,5 +38,7 @@ abstract class MaterialDto with _$MaterialDto {
     sha256: sha256,
     visibleFrom: visibleFrom == null ? null : parseApiDateTime(visibleFrom!),
     createdAt: parseApiDateTime(createdAt),
+    isHidden: isHidden,
+    weekNumber: weekNumber,
   );
 }

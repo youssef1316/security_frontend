@@ -1,11 +1,11 @@
 /// What the Course Director types in "Create course". The creator is the
-/// signed-in user, so there is no `createdBy`.
+/// signed-in user, so there is no `createdBy`, and the department is the
+/// director's own, so there is no `departmentId`.
 final class CourseInput {
   const CourseInput({
     required this.code,
     required this.title,
     required this.credits,
-    required this.departmentId,
     this.description,
     this.programmeId,
   });
@@ -17,7 +17,9 @@ final class CourseInput {
 
   /// Null when empty.
   final String? description;
-  final String departmentId;
+
+  /// A programme of the director's own department, or null. The department
+  /// itself is never sent: the server takes it from the director's profile.
   final String? programmeId;
 }
 

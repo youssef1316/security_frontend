@@ -32,7 +32,7 @@ class EnrolmentStatusMenu extends StatelessWidget {
       return Tooltip(
         message: StudentsAdminStrings.completedLocked,
         triggerMode: TooltipTriggerMode.tap,
-        child: OutlinedButton.icon(onPressed: null, icon: icon, label: label),
+        child: TextButton.icon(onPressed: null, icon: icon, label: label),
       );
     }
     return MenuAnchor(
@@ -43,7 +43,7 @@ class EnrolmentStatusMenu extends StatelessWidget {
             child: Text(StudentsAdminStrings.moveTo(target)),
           ),
       ],
-      builder: (context, controller, child) => OutlinedButton.icon(
+      builder: (context, controller, child) => TextButton.icon(
         onPressed: enabled
             ? () => controller.isOpen ? controller.close() : controller.open()
             : null,

@@ -17,6 +17,7 @@ import 'package:frontend/features/director/domain/director_rules.dart';
 import 'package:frontend/features/director/domain/entities/course.dart';
 import 'package:frontend/features/director/domain/entities/offering_input.dart';
 import 'package:frontend/features/director/domain/entities/staff.dart';
+import 'package:frontend/features/director/domain/semester.dart';
 import 'package:frontend/features/director/domain/usecases/find_director_assignment.dart';
 import 'package:frontend/features/grades/data/datasources/grade_remote_data_source.dart';
 import 'package:frontend/features/grades/data/models/edit_grade_request_dto.dart';
@@ -65,14 +66,13 @@ Map<String, Object?> _assignmentJson(String id) => {
 void main() {
   group('request bodies carry only client-settable fields', () {
     test('the course body is exactly {code, title, credits, description, '
-        'departmentId, programmeId}', () {
+        'programmeId} (no departmentId)', () {
       final json = CourseRequestDto.fromInput(
         const CourseInput(
           code: 'CS101',
           title: 'Intro',
           credits: 15,
           description: 'About it',
-          departmentId: 'd1',
           programmeId: 'p1',
         ),
       ).toJson();
@@ -81,40 +81,47 @@ void main() {
         'title': 'Intro',
         'credits': 15,
         'description': 'About it',
-        'departmentId': 'd1',
         'programmeId': 'p1',
       });
       expect(json.containsKey('createdBy'), isFalse);
+      expect(json.containsKey('departmentId'), isFalse);
       // Nulls stay in the body.
       final empty = CourseRequestDto.fromInput(
-        const CourseInput(
-          code: 'CS101',
-          title: 'Intro',
-          credits: 15,
-          departmentId: 'd1',
-        ),
+        const CourseInput(code: 'CS101', title: 'Intro', credits: 15),
       ).toJson();
-      expect(empty.keys, hasLength(6));
+      expect(empty.keys, hasLength(5));
       expect(empty['description'], isNull);
       expect(empty['programmeId'], isNull);
     });
 
-    test('the offering body is exactly {academicYear, term, startDate, '
-        'endDate} with yyyy-MM-dd dates', () {
+    test('the offering body is {academicYear, term, passingGrade} with no '
+        'dates', () {
       final json = OfferingRequestDto.fromInput(
-        OfferingInput(
+        const OfferingInput(
           academicYear: '2026/27',
-          term: 'Term 1',
-          startDate: DateTime.utc(2026, 9, 1),
-          endDate: DateTime.utc(2027, 1, 31),
+          semester: Semester.semester1,
+          passingGrade: 55.5,
         ),
       ).toJson();
       expect(json, {
         'academicYear': '2026/27',
-        'term': 'Term 1',
-        'startDate': '2026-09-01',
-        'endDate': '2027-01-31',
+        'term': 'Semester 1',
+        'passingGrade': 55.5,
       });
+      expect(json.containsKey('startDate'), isFalse);
+      expect(json.containsKey('endDate'), isFalse);
+      // No passing grade: the key is left out (the server uses 50).
+      final noGrade = OfferingRequestDto.fromInput(
+        const OfferingInput(
+          academicYear: '2026/27',
+          semester: Semester.semester2,
+        ),
+      ).toJson();
+      expect(noGrade, {'academicYear': '2026/27', 'term': 'Semester 2'});
+    });
+
+    test('the passing grade body is exactly {passingGrade}', () {
+      expect(const PassingGradeRequestDto(60).toJson(), {'passingGrade': 60});
     });
 
     test('the staff body is exactly {userId, role, validUntil}', () {
@@ -223,7 +230,25 @@ void main() {
       ).toEntity();
       expect(o.offeringId, 'o1');
       expect(o.courseId, 'c1');
-      expect(o.startDate, DateTime.utc(2026, 9, 1));
+      expect(o.startDate, DateTime.utc(2026, 9, 15));
+      expect(o.endDate, DateTime.utc(2026, 12, 15));
+      // The new fields: passing grade, week count and the weeks.
+      expect(o.passingGrade, 55);
+      expect(o.weekCount, 12);
+      expect(o.weeks.map((w) => w.number), [1, 2]);
+      expect(o.weeks.first.startDate, DateTime.utc(2026, 9, 15));
+      expect(o.weeks.first.endDate, DateTime.utc(2026, 9, 21));
+    });
+
+    test('an offering without the new fields falls back to the defaults', () {
+      final o = DirectedOfferingDto.fromJson(
+        {...DirectedOfferingDtoForTest.json}..removeWhere(
+          (k, _) => {'passingGrade', 'weekCount', 'weeks'}.contains(k),
+        ),
+      ).toEntity();
+      expect(o.passingGrade, 50);
+      expect(o.weekCount, 12);
+      expect(o.weeks, isEmpty);
     });
   });
 
@@ -297,15 +322,11 @@ void main() {
     });
 
     test(
-      'createCourse is a POST of the six fields and returns the id',
+      'createCourse is a POST of the five fields (no department) and returns '
+      'the id',
       () async {
         final result = await repo.createCourse(
-          const CourseInput(
-            code: 'CS101',
-            title: 'Intro',
-            credits: 15,
-            departmentId: 'd1',
-          ),
+          const CourseInput(code: 'CS101', title: 'Intro', credits: 15),
         );
         expect(okValue(result).id, 'c9');
         final request = adapter.requests.single;
@@ -316,7 +337,6 @@ void main() {
           'title': 'Intro',
           'credits': 15,
           'description': null,
-          'departmentId': 'd1',
           'programmeId': null,
         });
       },
@@ -325,11 +345,9 @@ void main() {
     test('createOffering is a POST on the encoded course path', () async {
       final result = await repo.createOffering(
         'c 1',
-        OfferingInput(
+        const OfferingInput(
           academicYear: '2026/27',
-          term: 'Term 2',
-          startDate: DateTime.utc(2027, 2, 1),
-          endDate: DateTime.utc(2027, 6, 30),
+          semester: Semester.semester2,
         ),
       );
       expect(result, isA<Ok<void>>());
@@ -338,10 +356,17 @@ void main() {
       expect(request.path, '/api/courses/c%201/offerings');
       expect(jsonDecode(request.body), {
         'academicYear': '2026/27',
-        'term': 'Term 2',
-        'startDate': '2027-02-01',
-        'endDate': '2027-06-30',
+        'term': 'Semester 2',
       });
+    });
+
+    test('setPassingGrade is a PATCH on the encoded director path', () async {
+      final result = await repo.setPassingGrade('o 1', 62.5);
+      expect(result, isA<Ok<void>>());
+      final request = adapter.requests.single;
+      expect(request.method, 'PATCH');
+      expect(request.path, '/api/director/offerings/o%201/passing-grade');
+      expect(jsonDecode(request.body), {'passingGrade': 62.5});
     });
 
     test('the D98 list is a GET on the director assignments path', () async {
@@ -414,12 +439,7 @@ void main() {
           ),
         ),
       );
-      const course = CourseInput(
-        code: 'CS101',
-        title: 'Intro',
-        credits: 15,
-        departmentId: 'd1',
-      );
+      const course = CourseInput(code: 'CS101', title: 'Intro', credits: 15);
       expect(
         errFailure(await failing.createCourse(course)),
         const ConflictFailure(code: 'course.code_taken'),
@@ -597,13 +617,12 @@ void main() {
       expect(courseCodeMaxLength, 20);
       expect(courseTitleMaxLength, 200);
       expect(courseDescriptionMaxLength, 4000);
-      expect(termMaxLength, 10);
-      // Every offered term passes the backend term rule.
-      final rule = RegExp(r'^[A-Za-z0-9 ._-]+$');
-      for (final term in offeringTerms) {
-        expect(rule.hasMatch(term), isTrue, reason: term);
-        expect(term.length <= termMaxLength, isTrue, reason: term);
-      }
+      expect(defaultPassingGrade, 50);
+      // The only two terms the backend accepts.
+      expect(
+        [for (final s in Semester.values) s.apiName],
+        ['Semester 1', 'Semester 2'],
+      );
     });
 
     test('validators for the forms', () {
@@ -616,6 +635,13 @@ void main() {
       expect(Validators.academicYear('2026/27'), isNull);
       expect(Validators.academicYear('2026/28'), isNotNull);
       expect(Validators.academicYear('2099/00'), isNull);
+      expect(Validators.passingGrade('50'), isNull);
+      expect(Validators.passingGrade('0'), isNull);
+      expect(Validators.passingGrade('100'), isNull);
+      expect(Validators.passingGrade('100.5'), isNotNull);
+      expect(Validators.passingGrade('-1'), isNotNull);
+      expect(Validators.passingGrade('abc'), isNotNull);
+      expect(Validators.passingGrade('50.123'), isNotNull);
     });
   });
 }
@@ -628,8 +654,14 @@ abstract final class DirectedOfferingDtoForTest {
     'courseCode': 'CS101',
     'courseTitle': 'Intro',
     'academicYear': '2026/27',
-    'term': 'Term 1',
-    'startDate': '2026-09-01',
-    'endDate': '2027-01-31',
+    'term': 'Semester 1',
+    'startDate': '2026-09-15',
+    'endDate': '2026-12-15',
+    'passingGrade': 55,
+    'weekCount': 12,
+    'weeks': [
+      {'number': 1, 'startDate': '2026-09-15', 'endDate': '2026-09-21'},
+      {'number': 2, 'startDate': '2026-09-22', 'endDate': '2026-09-28'},
+    ],
   };
 }

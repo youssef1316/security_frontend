@@ -6,7 +6,6 @@ import '../../../../core/ui/widgets/paged_table.dart';
 import '../../../../core/ui/widgets/status_chip.dart';
 import '../../../../core/utils/date_format.dart';
 import '../../../courses/presentation/widgets/file_download_button.dart';
-import '../../../courses/presentation/widgets/hash_text.dart';
 import '../../domain/entities/submission.dart';
 import '../../submissions_strings.dart';
 
@@ -33,7 +32,6 @@ List<PagedColumn<Submission>> submissionColumns({
   ),
   PagedColumn('Size', (s) => Text(formatFileSize(s.sizeBytes)), numeric: true),
   PagedColumn('Submitted', (s) => Text(formatDateTime(s.submittedAt))),
-  PagedColumn('SHA-256', (s) => HashText(s.sha256)),
   PagedColumn(
     'Timing',
     (s) => s.isLate

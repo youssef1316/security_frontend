@@ -7,6 +7,7 @@ import 'package:frontend/core/auth/session_state.dart';
 import 'package:frontend/core/routing/nav_items.dart';
 import 'package:frontend/core/routing/role_scaffold.dart';
 import 'package:frontend/core/routing/routes.dart';
+import 'package:frontend/core/ui/widgets/rail_identity.dart';
 import 'package:frontend/features/auth/domain/entities/app_user.dart';
 import 'package:go_router/go_router.dart';
 
@@ -43,6 +44,7 @@ void main() {
       ]);
       expect(labels(makeUser(global: {Role.studentsAdmin})), [
         'Offerings (enrolments)',
+        'Student accounts',
         ...common,
       ]);
       expect(labels(makeUser(global: {Role.systemAdmin})), [
@@ -204,6 +206,124 @@ void main() {
       await pump(tester, makeUser(), width: 400);
       expect(find.byType(NavigationRail), findsNothing);
       expect(find.byIcon(Icons.menu), findsOneWidget);
+    });
+
+    group('identity line at the foot of the rail', () {
+      Finder identity(String text) => find.byWidgetPredicate(
+        (w) => w is RichText && w.text.toPlainText() == text,
+      );
+
+      testWidgets('extended rail: who is signed in and the active role', (
+        tester,
+      ) async {
+        await pump(
+          tester,
+          makeUser(fullName: 'Grace Hopper', global: {Role.lecturer}),
+          width: 1280,
+        );
+        expect(find.byType(RailIdentity), findsOneWidget);
+        expect(
+          identity('Signed in as\nGrace Hopper · Lecturer'),
+          findsOneWidget,
+        );
+        // One text widget: an exact search for the name or role finds no
+        // extra match.
+        expect(find.text('Grace Hopper'), findsNothing);
+        expect(find.text('Lecturer'), findsNothing);
+        // It sits at the foot of the rail, under the destinations.
+        final foot = tester.getBottomLeft(find.byType(RailIdentity)).dy;
+        expect(foot, closeTo(900, 0.5));
+      });
+
+      testWidgets('it follows the active role', (tester) async {
+        await pump(
+          tester,
+          makeUser(
+            fullName: 'Grace Hopper',
+            global: {Role.lecturer, Role.student},
+          ),
+          width: 1280,
+        );
+        expect(identity('Signed in as\nGrace Hopper · Lecturer'), findsOne);
+        await tester.tap(find.byTooltip('Account menu'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Menu: Student'));
+        await tester.pumpAndSettle();
+        expect(identity('Signed in as\nGrace Hopper · Student'), findsOne);
+      });
+
+      testWidgets('compact rail (1000): not shown', (tester) async {
+        await pump(tester, makeUser(), width: 1000);
+        expect(find.byType(NavigationRail), findsOneWidget);
+        expect(find.byType(RailIdentity), findsNothing);
+      });
+
+      testWidgets('drawer (500): not shown', (tester) async {
+        await pump(tester, makeUser(), width: 500);
+        await tester.tap(find.byIcon(Icons.menu));
+        await tester.pumpAndSettle();
+        expect(find.byType(Drawer), findsOneWidget);
+        expect(find.byType(RailIdentity), findsNothing);
+      });
+
+      testWidgets('rail hidden: not shown', (tester) async {
+        await pump(tester, makeUser(), width: 1280);
+        expect(find.byType(RailIdentity), findsOneWidget);
+        await tester.tap(find.byTooltip('Hide menu'));
+        await tester.pumpAndSettle();
+        expect(find.byType(RailIdentity), findsNothing);
+      });
+
+      testWidgets('long name at text scale 2.0: ellipsis, no overflow', (
+        tester,
+      ) async {
+        setWindow(tester, 1280, 900);
+        final session = FakeSessionController(
+          SessionSignedIn(
+            makeUser(
+              fullName:
+                  'Alexandra Bartholomew Montgomery-Featherstonehaugh '
+                  'The Third of Westminster',
+              global: {Role.courseDirector},
+            ),
+          ),
+        );
+        final router = GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const RoleScaffold(title: 'Home', body: Text('content')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sessionControllerProvider.overrideWith(() => session)],
+            child: MaterialApp.router(
+              routerConfig: router,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(2)),
+                child: child!,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(RailIdentity), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final text = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(RailIdentity),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(text.overflow, TextOverflow.ellipsis);
+        expect(text.maxLines, isNotNull);
+      });
     });
 
     testWidgets('a signed-out page has no menu', (tester) async {

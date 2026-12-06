@@ -312,7 +312,7 @@ void main() {
       // in that order: one "Change status" button per row.
       Finder menuAt(int row) => find.ancestor(
         of: find.text('Change status').at(row),
-        matching: find.bySubtype<OutlinedButton>(),
+        matching: find.bySubtype<TextButton>(),
       );
       final alice = menuAt(0);
       final bob = menuAt(1);
@@ -342,7 +342,7 @@ void main() {
           'button with a tooltip', (tester) async {
         final a = StudentsAdminApp(repo: _repo());
         await a.pump(tester, _url);
-        final button = tester.widget<OutlinedButton>(cara);
+        final button = tester.widget<TextButton>(cara);
         expect(button.onPressed, isNull);
         expect(
           find.byTooltip('A completed enrolment cannot change.'),
@@ -394,7 +394,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(a.repo.changed.single, ('e1', EnrolmentStatus.completed));
         // That row is now locked.
-        final button = tester.widget<OutlinedButton>(alice);
+        final button = tester.widget<TextButton>(alice);
         expect(button.onPressed, isNull);
       });
 
@@ -456,12 +456,12 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
         await tester.pump();
         await tester.pump();
-        final button = tester.widget<OutlinedButton>(alice);
+        final button = tester.widget<TextButton>(alice);
         expect(button.onPressed, isNull);
         expect(repo.changed, hasLength(1));
         gate.complete();
         await tester.pumpAndSettle();
-        final after = tester.widget<OutlinedButton>(alice);
+        final after = tester.widget<TextButton>(alice);
         expect(after.onPressed, isNotNull);
       });
 
@@ -673,6 +673,7 @@ void main() {
       );
       expect(items.map((i) => i.location), [
         Routes.enrolments,
+        Routes.studentAccounts,
         // Global announcements and account pages, allowed for every role.
         Routes.announcements,
         Routes.account,
@@ -689,7 +690,14 @@ void main() {
           .where((f) => !f.path.endsWith('.freezed.dart'));
       expect(files, isNotEmpty);
       // Only these `Routes.` members may be used.
-      const allowed = {'Routes.enrolments', 'Routes.offeringEnrolments'};
+      const allowed = {
+        'Routes.enrolments',
+        'Routes.offeringEnrolments',
+        // The student accounts: the System Admin's user screens, on the
+        // Students Admin's own routes (no content link either).
+        'Routes.studentAccounts',
+        'Routes.studentAccountPattern',
+      };
       for (final file in files) {
         final source = file.readAsStringSync();
         for (final match in RegExp(r'Routes\.\w+').allMatches(source)) {

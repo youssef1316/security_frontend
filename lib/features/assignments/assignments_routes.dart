@@ -2,13 +2,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/routing/routes.dart';
 import 'presentation/pages/assignment_detail_page.dart';
-import 'presentation/pages/assignments_page.dart';
 
 final List<RouteBase> assignmentsRoutes = [
+  // The old assignments list now lives in the week cards.
   GoRoute(
     path: Routes.offeringAssignmentsPattern,
-    builder: (context, state) =>
-        AssignmentsPage(offeringId: state.pathParameters['offeringId']!),
+    redirect: (context, state) =>
+        Routes.offeringWeeks(state.pathParameters['offeringId']!),
   ),
   GoRoute(
     path: Routes.assignmentPattern,

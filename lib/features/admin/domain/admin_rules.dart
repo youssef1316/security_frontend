@@ -24,10 +24,11 @@ const int temporaryPasswordHours = 72;
 final RegExp _universityIdPattern = RegExp(r'^[A-Za-z0-9._-]+$');
 
 /// The only roles `POST` and `DELETE /api/admin/users/{id}/roles` accept
-/// (backend `AdminRoles.Assignable`). Student, TA and Lecturer are managed by
-/// the course directors and the students admin.
+/// (backend `AdminRoles.Assignable`). Student and TA are managed by the course
+/// directors and the students admin. A Course Director may hold Lecturer too.
 const List<Role> assignableRoles = [
   Role.courseDirector,
+  Role.lecturer,
   Role.studentsAdmin,
   Role.systemAdmin,
 ];

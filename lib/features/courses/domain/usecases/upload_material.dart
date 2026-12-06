@@ -15,6 +15,8 @@ class UploadMaterial {
     String offeringId, {
     String? title,
     DateTime? visibleFrom,
+    bool hidden = false,
+    int? week,
     required String filename,
     required Uint8List bytes,
     UploadProgress? onProgress,
@@ -22,6 +24,8 @@ class UploadMaterial {
     offeringId,
     title: title,
     visibleFrom: visibleFrom,
+    hidden: hidden,
+    week: week,
     filename: filename,
     bytes: bytes,
     onProgress: onProgress,

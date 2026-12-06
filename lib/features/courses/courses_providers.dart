@@ -13,6 +13,7 @@ import 'domain/usecases/list_directed_offerings.dart';
 import 'domain/usecases/list_materials.dart';
 import 'domain/usecases/list_staff_offerings.dart';
 import 'domain/usecases/list_student_offerings.dart';
+import 'domain/usecases/set_material_visibility.dart';
 import 'domain/usecases/upload_material.dart';
 
 part 'courses_providers.g.dart';
@@ -52,6 +53,10 @@ ListMaterials listMaterials(Ref ref) =>
 @riverpod
 UploadMaterial uploadMaterial(Ref ref) =>
     UploadMaterial(ref.watch(materialRepositoryProvider));
+
+@riverpod
+SetMaterialVisibility setMaterialVisibility(Ref ref) =>
+    SetMaterialVisibility(ref.watch(materialRepositoryProvider));
 
 @riverpod
 DeleteMaterial deleteMaterial(Ref ref) =>

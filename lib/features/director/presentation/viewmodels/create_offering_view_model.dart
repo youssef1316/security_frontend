@@ -9,8 +9,8 @@ import '../../../../core/validation/validators.dart';
 import '../../../courses/presentation/viewmodels/offering_summary_provider.dart';
 import '../../director_providers.dart';
 import '../../director_strings.dart';
-import '../../domain/director_rules.dart';
 import '../../domain/entities/offering_input.dart';
+import '../../domain/semester.dart';
 import 'directed_offerings_view_model.dart';
 
 part 'create_offering_view_model.freezed.dart';
@@ -23,8 +23,7 @@ abstract class CreateOfferingState with _$CreateOfferingState {
     @Default(false) bool submitting,
     String? academicYearError,
     String? termError,
-    String? startDateError,
-    String? endDateError,
+    String? passingGradeError,
 
     /// A general message (403, 404, 409, 429, network, server).
     String? errorMessage,
@@ -35,54 +34,44 @@ abstract class CreateOfferingState with _$CreateOfferingState {
 }
 
 /// Creates an offering of one course (`POST /api/courses/{courseId}/
-/// offerings`). After `201` the session is read again, because the server
-/// gave the director a course-scoped role on the new offering (D54) and the
-/// offering pages decide the Course Director behaviour from it.
+/// offerings`). The dates are not sent: the server calculates them from the
+/// academic year and the semester. After `201` the session is read again,
+/// because the server gave the director a course-scoped role on the new
+/// offering (D54) and the offering pages decide the Course Director behaviour
+/// from it.
 @riverpod
 class CreateOfferingViewModel extends _$CreateOfferingViewModel {
   @override
   CreateOfferingState build(String courseId) => const CreateOfferingState();
 
   /// Checks the fields (early feedback only, the server checks again) and
-  /// sends them. The dates are calendar dates (UTC midnight). A second call
-  /// while a save runs is ignored.
+  /// sends them. A second call while a save runs is ignored.
   Future<void> submit({
     required String academicYear,
-    required String? term,
-    required DateTime? startDate,
-    required DateTime? endDate,
+    required Semester? semester,
+    required String passingGradeText,
   }) async {
     if (state.submitting) return;
     final year = academicYear.trim();
     final yearError = Validators.academicYear(year);
-    final termError = term == null || !offeringTerms.contains(term)
-        ? DirectorStrings.termRequired
-        : null;
-    final startError = startDate == null ? DirectorStrings.dateRequired : null;
-    var endError = endDate == null ? DirectorStrings.dateRequired : null;
-    if (startDate != null && endDate != null && endDate.isBefore(startDate)) {
-      endError = DirectorStrings.endBeforeStart;
-    }
+    final termError = semester == null ? DirectorStrings.termRequired : null;
+    final gradeText = passingGradeText.trim();
+    final gradeError = Validators.passingGrade(gradeText);
     if (yearError != null ||
         termError != null ||
-        startError != null ||
-        endError != null ||
-        term == null ||
-        startDate == null ||
-        endDate == null) {
+        gradeError != null ||
+        semester == null) {
       state = CreateOfferingState(
         academicYearError: yearError,
         termError: termError,
-        startDateError: startError,
-        endDateError: endError,
+        passingGradeError: gradeError,
       );
       return;
     }
     final input = OfferingInput(
       academicYear: year,
-      term: term,
-      startDate: startDate,
-      endDate: endDate,
+      semester: semester,
+      passingGrade: double.parse(gradeText),
     );
     state = const CreateOfferingState(submitting: true);
     final link = ref.keepAlive();
@@ -116,21 +105,17 @@ class CreateOfferingViewModel extends _$CreateOfferingViewModel {
     }
     String? year;
     String? term;
-    String? start;
-    String? end;
+    String? grade;
     if (failure is ValidationFailure) {
       year = messageFor(failure, 'academicYear');
       term = messageFor(failure, 'term');
-      start = messageFor(failure, 'startDate');
-      end = messageFor(failure, 'endDate');
+      grade = messageFor(failure, 'passingGrade');
     }
-    final hasField =
-        year != null || term != null || start != null || end != null;
+    final hasField = year != null || term != null || grade != null;
     return CreateOfferingState(
       academicYearError: year,
       termError: term,
-      startDateError: start,
-      endDateError: end,
+      passingGradeError: grade,
       errorMessage: hasField ? null : failure.userMessage,
     );
   }

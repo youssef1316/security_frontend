@@ -7,31 +7,47 @@ import '../../../../core/routing/role_scaffold.dart';
 import '../../../../core/routing/routes.dart';
 import '../../../../core/ui/widgets/async_value_view.dart';
 import '../../../../core/ui/widgets/error_text.dart';
+import '../../../../core/ui/widgets/inline_notice.dart';
 import '../../../../core/ui/widgets/responsive_form.dart';
 import '../../director_strings.dart';
 import '../../domain/director_rules.dart';
 import '../../domain/entities/department.dart';
+import '../viewmodels/course_department_provider.dart';
 import '../viewmodels/create_course_view_model.dart';
 import '../viewmodels/departments_view_model.dart';
 
-/// `/director/courses/new`: create a course. There is no course list (B2), so
-/// after `201` the page goes straight to "Create offering" for the new course.
+/// `/director/courses/new`: create a course. The department is the director's
+/// own (from `GET /api/me`): it is shown read-only, never chosen or sent. A
+/// director with no department sees a message and cannot submit. There is no
+/// course list (B2), so after `201` the page goes straight to "Create
+/// offering" for the new course.
 class CreateCoursePage extends ConsumerWidget {
   const CreateCoursePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final departments = ref.watch(departmentsProvider);
+    final department = ref.watch(courseDepartmentProvider);
     return RoleScaffold(
       title: DirectorStrings.createCourseTitle,
       body: ResponsiveForm(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
-          child: AsyncValueView<List<Department>>(
-            value: departments,
-            onRetry: () => ref.invalidate(departmentsProvider),
-            data: (list) => _CourseForm(departments: list),
-          ),
+          child: department == null
+              // No department: no programmes to load, and nothing to send.
+              ? const _CourseForm(department: null, departments: [])
+              : Consumer(
+                  builder: (context, ref, _) {
+                    final departments = ref.watch(departmentsProvider);
+                    return AsyncValueView<List<Department>>(
+                      value: departments,
+                      onRetry: () => ref.invalidate(departmentsProvider),
+                      data: (list) => _CourseForm(
+                        department: department,
+                        departments: list,
+                      ),
+                    );
+                  },
+                ),
         ),
       ),
     );
@@ -44,8 +60,13 @@ final TextInputFormatter _upperCase = TextInputFormatter.withFunction(
 );
 
 class _CourseForm extends ConsumerStatefulWidget {
-  const _CourseForm({required this.departments});
+  const _CourseForm({required this.department, required this.departments});
 
+  /// The director's own department, or null when there is none.
+  final CourseDepartment? department;
+
+  /// All departments with their programmes (to find the programmes of
+  /// [department]).
   final List<Department> departments;
 
   @override
@@ -57,7 +78,6 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
   final _title = TextEditingController();
   final _credits = TextEditingController();
   final _description = TextEditingController();
-  String? _departmentId;
   String? _programmeId;
 
   @override
@@ -69,8 +89,11 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
     super.dispose();
   }
 
-  Department? get _department =>
-      widget.departments.where((d) => d.id == _departmentId).firstOrNull;
+  Department? get _department {
+    final own = widget.department;
+    if (own == null) return null;
+    return widget.departments.where((d) => d.id == own.id).firstOrNull;
+  }
 
   void _submit() {
     if (ref.read(createCourseViewModelProvider).submitting) return;
@@ -81,7 +104,6 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
           title: _title.text,
           creditsText: _credits.text,
           description: _description.text,
-          departmentId: _departmentId,
           programmeId: _programmeId,
         );
   }
@@ -100,6 +122,7 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
       context.go(Routes.newOffering(id));
     });
     final busy = state.submitting;
+    final department = widget.department;
     final programmes = _department?.programmes ?? const <Programme>[];
     return SingleChildScrollView(
       child: Form(
@@ -161,36 +184,24 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
               ),
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              key: const ValueKey('department'),
-              initialValue: _departmentId,
-              isExpanded: true,
-              forceErrorText: state.departmentError,
-              decoration: const InputDecoration(
-                labelText: DirectorStrings.departmentLabel,
+            // Read-only: the department is the director's own.
+            Semantics(
+              container: true,
+              label: DirectorStrings.departmentLabel,
+              child: InputDecorator(
+                key: const ValueKey('department'),
+                decoration: const InputDecoration(
+                  labelText: DirectorStrings.departmentLabel,
+                  helperText: DirectorStrings.departmentHelp,
+                ),
+                child: Text(
+                  department?.name ?? DirectorStrings.noDepartmentValue,
+                ),
               ),
-              items: [
-                for (final d in widget.departments)
-                  DropdownMenuItem(
-                    value: d.id,
-                    child: Text(
-                      '${d.code} · ${d.name}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: busy
-                  ? null
-                  : (id) => setState(() {
-                      _departmentId = id;
-                      // A programme belongs to one department.
-                      _programmeId = null;
-                    }),
             ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String?>(
-              // A new key per department: the programme choice starts again.
-              key: ValueKey('programme-$_departmentId'),
+              key: const ValueKey('programme'),
               initialValue: _programmeId,
               isExpanded: true,
               forceErrorText: state.programmeError,
@@ -210,17 +221,21 @@ class _CourseFormState extends ConsumerState<_CourseForm> {
                     ),
                   ),
               ],
-              onChanged: busy || _departmentId == null
+              onChanged: busy || department == null
                   ? null
                   : (id) => setState(() => _programmeId = id),
             ),
+            if (department == null) ...[
+              const SizedBox(height: 16),
+              const InlineNotice(DirectorStrings.noDepartment),
+            ],
             if (state.errorMessage != null) ...[
               const SizedBox(height: 16),
               ErrorText(state.errorMessage!),
             ],
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: busy ? null : _submit,
+              onPressed: busy || department == null ? null : _submit,
               child: Text(
                 busy ? DirectorStrings.creating : DirectorStrings.create,
               ),
